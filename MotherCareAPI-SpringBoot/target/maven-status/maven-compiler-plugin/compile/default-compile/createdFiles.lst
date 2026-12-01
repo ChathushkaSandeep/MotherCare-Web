@@ -1,5 +1,6 @@
 com\nibm\mothercare\repository\DoctorRepository.class
 com\nibm\mothercare\repository\NotificationRepository.class
+com\nibm\mothercare\exception\GlobalExceptionHandler.class
 com\nibm\mothercare\controller\FeedbackController.class
 com\nibm\mothercare\controller\NotificationController.class
 com\nibm\mothercare\repository\BabyGrowthRepository.class
@@ -17,6 +18,7 @@ com\nibm\mothercare\repository\FeedbackRepository.class
 com\nibm\mothercare\repository\HomeVisitRepository.class
 com\nibm\mothercare\repository\MidwifeRepository.class
 com\nibm\mothercare\repository\ReminderRepository.class
+com\nibm\mothercare\security\JwtAuthenticationFilter.class
 com\nibm\mothercare\controller\DoctorController.class
 com\nibm\mothercare\controller\FeedbackController$EnrichedFeedback.class
 com\nibm\mothercare\repository\AppointmentRepository.class
@@ -28,6 +30,7 @@ com\nibm\mothercare\controller\ArticleController.class
 com\nibm\mothercare\dto\AppointmentDto.class
 com\nibm\mothercare\dto\AdminStatsDto.class
 com\nibm\mothercare\controller\NutritionGuideController.class
+com\nibm\mothercare\security\JwtService.class
 com\nibm\mothercare\repository\ArticleRepository.class
 com\nibm\mothercare\controller\AdminController.class
 com\nibm\mothercare\repository\DiagnosisRepository.class

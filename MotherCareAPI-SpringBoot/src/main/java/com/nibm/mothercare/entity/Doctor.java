@@ -1,5 +1,7 @@
 package com.nibm.mothercare.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 @Entity
@@ -23,10 +25,12 @@ public class Doctor {
     @Column(name = "specialization")
     private String specialization;
 
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password", nullable = false)
     private String password;
 
     // Connect Doctor with User
+    @JsonIgnore
     @OneToOne
     @JoinColumn(
             name = "user_id",

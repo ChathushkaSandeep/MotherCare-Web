@@ -8,7 +8,9 @@ import com.nibm.mothercare.entity.Doctor;
 import com.nibm.mothercare.entity.User;
 import com.nibm.mothercare.repository.AdminRepository;
 import com.nibm.mothercare.repository.DoctorRepository;
+import com.nibm.mothercare.repository.PregnantMotherRepository;
 import com.nibm.mothercare.repository.UserRepository;
+import com.nibm.mothercare.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -16,7 +18,7 @@ import java.util.Optional;
 
 /**
  * Service for user authentication.
- * Supports Admin, Doctor, Midwife, and Mother logins.
+ * Supports Admin, Doctor, Midwife, and Mother logins using BCrypt-only password verification and JWT tokens.
  */
 @Service
 public class AuthService {
@@ -24,16 +26,22 @@ public class AuthService {
     private final UserRepository userRepository;
     private final DoctorRepository doctorRepository;
     private final AdminRepository adminRepository;
+    private final PregnantMotherRepository pregnantMotherRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public AuthService(UserRepository userRepository,
                        DoctorRepository doctorRepository,
                        AdminRepository adminRepository,
-                       PasswordEncoder passwordEncoder) {
+                       PregnantMotherRepository pregnantMotherRepository,
+                       PasswordEncoder passwordEncoder,
+                       JwtService jwtService) {
         this.userRepository = userRepository;
         this.doctorRepository = doctorRepository;
         this.adminRepository = adminRepository;
+        this.pregnantMotherRepository = pregnantMotherRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     public LoginResponse login(LoginRequest request) {
@@ -44,8 +52,8 @@ public class AuthService {
 
         String email = request.getEmail().trim();
         Optional<User> optionalUser = userRepository.findByEmail(email);
-        
-        // If not found in user table, check admin table directly
+
+        // If not found in user table, check admin / doctor tables
         if (optionalUser.isEmpty()) {
             Optional<Admin> optionalAdmin = adminRepository.findByEmail(email);
             if (optionalAdmin.isPresent()) {
@@ -59,11 +67,11 @@ public class AuthService {
                     userDto.setPhone(admin.getPhone());
                     userDto.setRole("admin");
                     userDto.setCreated_at(admin.getCreatedAt());
-                    return new LoginResponse(true, "Login successful", userDto);
+                    String token = jwtService.generateToken(admin.getEmail(), "ADMIN", admin.getAdminId());
+                    return new LoginResponse(true, "Login successful", token, userDto);
                 }
             }
-            
-            // Check doctor table directly
+
             Optional<Doctor> optionalDoc = doctorRepository.findByEmail(email);
             if (optionalDoc.isPresent()) {
                 Doctor doc = optionalDoc.get();
@@ -76,7 +84,8 @@ public class AuthService {
                     userDto.setPhone(doc.getPhone());
                     userDto.setSpecialization(doc.getSpecialization());
                     userDto.setRole("doctor");
-                    return new LoginResponse(true, "Login successful", userDto);
+                    String token = jwtService.generateToken(doc.getEmail(), "DOCTOR", doc.getDoctorId());
+                    return new LoginResponse(true, "Login successful", token, userDto);
                 }
             }
 
@@ -99,7 +108,6 @@ public class AuthService {
                 user.getCreatedAt()
         );
 
-        // Enhance with doctor / admin context
         if ("doctor".equalsIgnoreCase(user.getRole())) {
             doctorRepository.findByEmail(user.getEmail()).ifPresent(doc -> {
                 userDto.setDoctor_id(doc.getDoctorId());
@@ -117,20 +125,26 @@ public class AuthService {
             });
         }
 
-        return new LoginResponse(true, "Login successful", userDto);
-    }
+        String token = jwtService.generateToken(user.getEmail(), user.getRole(), user.getUserId());
+        LoginResponse loginResponse = new LoginResponse(true, "Login successful", token, userDto);
 
-    private boolean verifyPassword(String rawPassword, String storedPassword) {
-        if (storedPassword == null || rawPassword == null) return false;
-        
-        // 1. Try BCrypt verify (password_verify compatibility)
-        if (storedPassword.startsWith("$2")) {
-            if (passwordEncoder.matches(rawPassword, storedPassword)) {
-                return true;
-            }
+        // For MOTHER / PREGNANT_MOTHER roles, include motherId from pregnant_mother table
+        String role = user.getRole();
+        if (role != null && (role.equalsIgnoreCase("MOTHER") || role.equalsIgnoreCase("PREGNANT_MOTHER"))) {
+            pregnantMotherRepository.findByEmail(user.getEmail()).ifPresent(pm ->
+                    loginResponse.setMotherId(pm.getMotherId())
+            );
         }
 
-        // 2. Fallback to plain-text matching (for legacy / demo passwords)
-        return storedPassword.equals(rawPassword);
+        return loginResponse;
+    }
+
+    /**
+     * BCrypt-only password verification. Plain-text passwords are never accepted.
+     */
+    private boolean verifyPassword(String rawPassword, String storedPassword) {
+        if (storedPassword == null || rawPassword == null) return false;
+        if (!storedPassword.startsWith("$2")) return false;
+        return passwordEncoder.matches(rawPassword, storedPassword);
     }
 }

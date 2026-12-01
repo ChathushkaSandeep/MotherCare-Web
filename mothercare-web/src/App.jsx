@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -31,9 +31,19 @@ import {
   X,
   Check,
   ArrowLeft,
-  Eye
+  Eye,
+  ChevronRight,
+  ChevronLeft,
+  Menu,
+  CheckCheck,
+  Info,
+  Hash
 } from 'lucide-react';
 import { api } from './api';
+import { ToastProvider, useToast } from './components/Toast';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LandingPage } from './components/LandingPage';
+import { LoginPage } from './components/LoginPage';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PREGNANCY BABY SIZE HELPER (Visual 40-Week Comparison)
@@ -93,6 +103,30 @@ function Modal({ title, onClose, children, footer }) {
   );
 }
 
+function ConfirmModal({ title, message, confirmLabel = 'Confirm Delete', onConfirm, onCancel }) {
+  return (
+    <Modal
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onCancel}>Cancel</button>
+          <button className="btn-primary" style={{ background: '#ef4444' }} onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem' }}>
+        <div style={{ width: 40, height: 40, borderRadius: 'var(--radius-full)', background: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <AlertTriangle size={20} />
+        </div>
+        <p style={{ fontSize: '0.92rem', color: 'var(--slate-700)', lineHeight: 1.6 }}>{message}</p>
+      </div>
+    </Modal>
+  );
+}
+
 function LoadingSpinner() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '4rem 0', color: 'var(--slate-500)' }}>
@@ -104,96 +138,210 @@ function LoadingSpinner() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   LOGIN SCREEN
+   GLOBAL SEARCH MODAL — Spotlight-style, role-aware
    ═══════════════════════════════════════════════════════════════════════════ */
-function LoginPage({ onLogin }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+function GlobalSearchModal({ user, onClose, onNavigate }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState({ mothers: [], doctors: [], midwives: [], appointments: [] });
   const [loading, setLoading] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const inputRef = useRef(null);
+  const isAdmin = user?.role === 'admin';
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const res = await api.login(email, password);
-      if (res.success) {
-        onLogin(res.user);
-      } else {
-        setError(res.message || 'Login failed');
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  useEffect(() => { inputRef.current?.focus(); }, []);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setResults({ mothers: [], doctors: [], midwives: [], appointments: [] });
+      return;
     }
+    setLoading(true);
+    const q = query.toLowerCase();
+
+    const tasks = isAdmin
+      ? [api.getMothers(), api.getAdminAppointments(), api.getDoctors(), api.getMidwives()]
+      : [api.doctorPatients(user?.doctor_id), api.doctorAppointments(user?.doctor_id)];
+
+    Promise.all(tasks).then(([mothers, appointments, doctors = [], midwives = []]) => {
+      setResults({
+        mothers: mothers.filter(m =>
+          (m.name || '').toLowerCase().includes(q) ||
+          (m.phone || '').includes(q) ||
+          (m.address || '').toLowerCase().includes(q) ||
+          (m.email || '').toLowerCase().includes(q)
+        ).slice(0, 5),
+        appointments: appointments.filter(a =>
+          (a.motherName || '').toLowerCase().includes(q) ||
+          (a.doctorName || '').toLowerCase().includes(q) ||
+          (a.reason || '').toLowerCase().includes(q)
+        ).slice(0, 4),
+        doctors: doctors.filter(d =>
+          (d.name || '').toLowerCase().includes(q) ||
+          (d.specialization || '').toLowerCase().includes(q) ||
+          (d.email || '').toLowerCase().includes(q)
+        ).slice(0, 3),
+        midwives: midwives.filter(w =>
+          (w.name || '').toLowerCase().includes(q) ||
+          (w.area || '').toLowerCase().includes(q)
+        ).slice(0, 3),
+      });
+      setLoading(false);
+      setActiveIdx(0);
+    });
+  }, [query, isAdmin]);
+
+  // Flatten results for keyboard nav
+  const allResults = [
+    ...results.mothers.map(m => ({ type: 'mother', data: m, label: m.name, sub: m.phone, action: () => onNavigate('patient-dossier', m.motherId) })),
+    ...results.appointments.map(a => ({ type: 'appointment', data: a, label: a.motherName, sub: `${a.appointmentDate} · ${a.doctorName}`, action: () => onNavigate('appointments') })),
+    ...results.doctors.map(d => ({ type: 'doctor', data: d, label: d.name, sub: d.specialization, action: () => onNavigate('doctors') })),
+    ...results.midwives.map(w => ({ type: 'midwife', data: w, label: w.name, sub: w.area, action: () => onNavigate('midwives') })),
+  ];
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx(i => Math.min(i + 1, allResults.length - 1)); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx(i => Math.max(i - 1, 0)); }
+    if (e.key === 'Enter' && allResults[activeIdx]) { allResults[activeIdx].action(); onClose(); }
+    if (e.key === 'Escape') onClose();
   };
 
-  const fillDemo = (e, p) => {
-    setEmail(e);
-    setPassword(p);
+  const totalCount = allResults.length;
+  const hasResults = totalCount > 0;
+
+  const typeIcon = {
+    mother: <Baby size={15} color="var(--rose-500)" />,
+    appointment: <Calendar size={15} color="var(--sky-500)" />,
+    doctor: <Stethoscope size={15} color="var(--indigo-500)" />,
+    midwife: <HeartPulse size={15} color="var(--emerald-500)" />,
+  };
+  const typeLabel = { mother: 'Mother', appointment: 'Appointment', doctor: 'Doctor', midwife: 'Midwife' };
+  const typeBadgeStyle = {
+    mother: { background: 'var(--rose-50)', color: 'var(--rose-600)' },
+    appointment: { background: 'var(--sky-50)', color: 'var(--sky-600)' },
+    doctor: { background: 'var(--indigo-50)', color: 'var(--indigo-600)' },
+    midwife: { background: 'var(--emerald-50)', color: 'var(--emerald-600)' },
   };
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div style={{ textAlign: 'center' }}>
-          <div className="login-brand-badge">
-            <Sparkles size={14} /> National Maternal Health Suite
-          </div>
+    <div
+      style={{
+        position: 'fixed', inset: 0, zIndex: 9999,
+        background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(6px)',
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
+        padding: '6rem 1rem 1rem',
+        animation: 'fadeIn 0.15s ease',
+      }}
+      onClick={onClose}
+    >
+      <div
+        style={{
+          width: '100%', maxWidth: 640,
+          background: '#fff', borderRadius: 'var(--radius-xl)',
+          boxShadow: 'var(--shadow-xl), 0 0 60px rgba(168,85,247,0.15)',
+          overflow: 'hidden',
+        }}
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Search Input */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '1rem 1.25rem', borderBottom: '1px solid var(--slate-100)' }}>
+          <Search size={20} color="var(--rose-500)" style={{ flexShrink: 0 }} />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={isAdmin ? 'Search mothers, doctors, midwives, appointments...' : 'Search patients, appointments...'}
+            style={{
+              flex: 1, border: 'none', outline: 'none', fontSize: '1.05rem',
+              fontFamily: 'inherit', color: 'var(--slate-900)',
+              background: 'transparent',
+            }}
+          />
+          {loading && <RefreshCw size={16} color="var(--slate-400)" style={{ animation: 'spin 1s linear infinite' }} />}
+          {query && !loading && (
+            <button onClick={() => setQuery('')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--slate-400)', display: 'flex' }}>
+              <X size={16} />
+            </button>
+          )}
+          <kbd style={{ padding: '0.2rem 0.5rem', background: 'var(--slate-100)', borderRadius: 6, fontSize: '0.72rem', color: 'var(--slate-500)', fontFamily: 'inherit', flexShrink: 0 }}>Esc</kbd>
         </div>
 
-        <div className="login-logo">
-          <h1>Mother<span>Care+</span></h1>
-          <p>Maternity Healthcare & Clinical Management Portal</p>
-        </div>
-
-        <form className="login-form" onSubmit={handleSubmit}>
-          {error && (
-            <div style={{ background: 'var(--rose-50)', color: 'var(--rose-600)', padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem', marginBottom: '1.25rem', borderLeft: '3px solid var(--rose-500)' }}>
-              {error}
+        {/* Results */}
+        <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+          {!query.trim() && (
+            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--slate-400)', fontSize: '0.88rem' }}>
+              <Search size={32} style={{ margin: '0 auto 0.75rem', display: 'block', opacity: 0.3 }} />
+              {isAdmin ? 'Search mothers, doctors, midwives & appointments' : 'Search your patients & appointments'}
             </div>
           )}
 
-          <div className="field">
-            <label>Staff Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="e.g. admin@mothercare.lk"
-              required
-            />
-          </div>
+          {query.trim() && !loading && !hasResults && (
+            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--slate-400)', fontSize: '0.88rem' }}>
+              <X size={32} style={{ margin: '0 auto 0.75rem', display: 'block', opacity: 0.3 }} />
+              No results found for "<strong>{query}</strong>"
+            </div>
+          )}
 
-          <div className="field">
-            <label>Portal Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
-          </div>
+          {hasResults && (() => {
+            let globalIdx = 0;
+            const sections = [
+              { key: 'mothers', label: 'Registered Mothers', items: results.mothers },
+              { key: 'appointments', label: 'Clinical Appointments', items: results.appointments },
+              { key: 'doctors', label: 'Obstetricians & Doctors', items: results.doctors },
+              { key: 'midwives', label: 'Public Health Midwives', items: results.midwives },
+            ];
+            return sections.filter(s => s.items.length > 0).map(section => (
+              <div key={section.key}>
+                <div style={{ padding: '0.5rem 1.25rem 0.25rem', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', color: 'var(--slate-400)', textTransform: 'uppercase' }}>
+                  {section.label}
+                </div>
+                {section.items.map((item) => {
+                  const flatItem = allResults[globalIdx];
+                  const isActive = activeIdx === globalIdx;
+                  const idx = globalIdx;
+                  globalIdx++;
+                  return (
+                    <div
+                      key={idx}
+                      onMouseEnter={() => setActiveIdx(idx)}
+                      onClick={() => { flatItem.action(); onClose(); }}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '0.85rem',
+                        padding: '0.65rem 1.25rem', cursor: 'pointer',
+                        background: isActive ? 'var(--rose-50)' : 'transparent',
+                        borderLeft: isActive ? '3px solid var(--rose-500)' : '3px solid transparent',
+                        transition: 'all 0.1s ease',
+                      }}
+                    >
+                      <div style={{ width: 32, height: 32, borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--slate-100)', flexShrink: 0 }}>
+                        {typeIcon[flatItem.type]}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--slate-900)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {flatItem.label}
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {flatItem.sub}
+                        </div>
+                      </div>
+                      <span style={{ padding: '0.15rem 0.55rem', borderRadius: 'var(--radius-full)', fontSize: '0.68rem', fontWeight: 700, flexShrink: 0, ...typeBadgeStyle[flatItem.type] }}>
+                        {typeLabel[flatItem.type]}
+                      </span>
+                      {isActive && <ChevronRight size={15} color="var(--rose-400)" style={{ flexShrink: 0 }} />}
+                    </div>
+                  );
+                })}
+              </div>
+            ));
+          })()}
+        </div>
 
-          <button className="btn-login" type="submit" disabled={loading}>
-            {loading ? <RefreshCw size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
-            {loading ? 'Authenticating...' : 'Sign In to Portal'}
-          </button>
-        </form>
-
-        <div className="demo-account-box">
-          <p>Instant One-Click Demo Access:</p>
-          <div className="demo-chips">
-            <button className="demo-chip" type="button" onClick={() => fillDemo('admin@mothercare.lk', 'admin123')}>
-              <ShieldCheck size={14} color="var(--rose-500)" /> Administrator
-            </button>
-            <button className="demo-chip" type="button" onClick={() => fillDemo('doctor@mothercare.lk', 'doctor123')}>
-              <Stethoscope size={14} color="var(--indigo-500)" /> Senior Doctor
-            </button>
-          </div>
+        {/* Footer hint */}
+        <div style={{ padding: '0.65rem 1.25rem', borderTop: '1px solid var(--slate-100)', display: 'flex', gap: '1.25rem', fontSize: '0.72rem', color: 'var(--slate-400)' }}>
+          <span>↑↓ Navigate</span>
+          <span>↵ Open</span>
+          <span>Esc Close</span>
+          {hasResults && <span style={{ marginLeft: 'auto' }}>{totalCount} result{totalCount !== 1 ? 's' : ''}</span>}
         </div>
       </div>
     </div>
@@ -201,22 +349,83 @@ function LoginPage({ onLogin }) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   TOP NAVIGATION HEADER
+   TOP NAVIGATION HEADER (Ex-Inspired: Mobile Menu, Page Title, Interactive Bell, User Chip)
    ═══════════════════════════════════════════════════════════════════════════ */
 function Topbar({
-  searchQuery,
-  setSearchQuery,
+  user,
+  pageTitle,
   onNewMotherClick,
   notificationsCount,
   onOpenNotifications,
   canGoBack,
   onBack,
+  onOpenSearch,
+  onOpenMobile,
+  onOpenProfile,
+  onRefreshCounts,
 }) {
   const isOnline = api.isBackendOnline();
+  const [bellOpen, setBellOpen] = useState(false);
+  const [previewNotifs, setPreviewNotifs] = useState([]);
+  const [readIds, setReadIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('mc_read_notifs') || '[]'); } catch { return []; }
+  });
+  const bellRef = useRef(null);
+
+  // Ctrl+K opens search modal
+  useEffect(() => {
+    const handler = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        onOpenSearch();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onOpenSearch]);
+
+  useEffect(() => {
+    if (bellOpen) {
+      api.getNotifications().then((list) => {
+        setPreviewNotifs(Array.isArray(list) ? list.slice(0, 5) : []);
+      });
+    }
+  }, [bellOpen]);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (bellRef.current && !bellRef.current.contains(e.target)) setBellOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const markAllRead = () => {
+    const ids = previewNotifs.map((n) => n.id);
+    const merged = Array.from(new Set([...readIds, ...ids]));
+    setReadIds(merged);
+    localStorage.setItem('mc_read_notifs', JSON.stringify(merged));
+    if (onRefreshCounts) onRefreshCounts();
+  };
+
+  const unreadCount = previewNotifs.length > 0
+    ? previewNotifs.filter((n) => !readIds.includes(n.id)).length
+    : notificationsCount;
+
+  const initials = (user?.name || 'MC').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
   return (
     <header className="topbar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: 0 }}>
+        <button
+          className="mobile-menu-btn"
+          onClick={onOpenMobile}
+          aria-label="Open navigation menu"
+          title="Open menu"
+        >
+          <Menu size={18} />
+        </button>
+
         {canGoBack && (
           <button
             className="btn-secondary btn-sm"
@@ -227,16 +436,36 @@ function Topbar({
             <ArrowLeft size={16} /> Back
           </button>
         )}
-        <div className="topbar-search">
-          <Search size={16} className="search-icon-left" />
-          <input
-            type="text"
-            placeholder="Global search (Mothers, Doctors, Appointments)..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          <span className="search-shortcut-badge">Ctrl + K</span>
+
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, marginRight: '0.5rem' }}>
+          <span style={{ fontWeight: 800, fontSize: '0.98rem', color: 'var(--slate-900)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {pageTitle}
+          </span>
+          <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 500 }}>
+            MotherCare+ Clinical Suite
+          </span>
         </div>
+
+        {/* Search trigger button — opens modal */}
+        <button
+          onClick={onOpenSearch}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '0.6rem',
+            padding: '0.5rem 0.9rem 0.5rem 0.8rem',
+            background: 'var(--slate-50)', border: '1.5px solid var(--slate-200)',
+            borderRadius: 'var(--radius-md)', cursor: 'pointer',
+            color: 'var(--slate-400)', fontSize: '0.84rem',
+            minWidth: 220, fontFamily: 'inherit',
+            transition: 'var(--transition)',
+          }}
+          onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--rose-400)'; e.currentTarget.style.color = 'var(--slate-600)'; }}
+          onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--slate-200)'; e.currentTarget.style.color = 'var(--slate-400)'; }}
+          title="Open global search (Ctrl+K)"
+        >
+          <Search size={14} />
+          <span style={{ flex: 1, textAlign: 'left' }}>Search...</span>
+          <kbd style={{ padding: '0.1rem 0.4rem', background: 'var(--slate-200)', borderRadius: 4, fontSize: '0.66rem', color: 'var(--slate-500)', fontFamily: 'inherit' }}>Ctrl K</kbd>
+        </button>
       </div>
 
       <div className="topbar-actions">
@@ -250,10 +479,98 @@ function Topbar({
           <Plus size={15} /> New Mother
         </button>
 
-        {/* Notifications Icon Button */}
-        <button className="btn-icon-topbar" onClick={onOpenNotifications} title="Notifications">
-          <Bell size={18} />
-          {notificationsCount > 0 && <span className="topbar-badge-dot" />}
+        {/* Interactive Notification Bell Dropdown */}
+        <div ref={bellRef} style={{ position: 'relative' }}>
+          <button
+            className="btn-icon-topbar"
+            onClick={() => setBellOpen((o) => !o)}
+            title="Notifications"
+          >
+            <Bell size={18} />
+            {unreadCount > 0 && <span className="topbar-badge-dot" />}
+          </button>
+
+          {bellOpen && (
+            <div className="notif-dropdown">
+              <div style={{ padding: '0.85rem 1rem', borderBottom: '1px solid var(--slate-100)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--slate-900)' }}>Clinical Notifications</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-500)' }}>{unreadCount} unread alert{unreadCount === 1 ? '' : 's'}</div>
+                </div>
+                <button
+                  onClick={markAllRead}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', fontWeight: 700, color: 'var(--rose-600)', background: 'var(--rose-50)', border: 'none', padding: '0.3rem 0.6rem', borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}
+                >
+                  <CheckCheck size={13} /> Mark all read
+                </button>
+              </div>
+              <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+                {previewNotifs.length === 0 ? (
+                  <div style={{ padding: '1.5rem', textAlign: 'center', fontSize: '0.82rem', color: 'var(--slate-400)' }}>No notifications</div>
+                ) : (
+                  previewNotifs.map((n) => {
+                    const isRead = readIds.includes(n.id);
+                    const isUrgent = n.type === 'Urgent Alert';
+                    return (
+                      <div
+                        key={n.id}
+                        onClick={() => {
+                          setBellOpen(false);
+                          onOpenNotifications();
+                        }}
+                        style={{
+                          display: 'flex', alignItems: 'flex-start', gap: '0.7rem',
+                          padding: '0.75rem 1rem', cursor: 'pointer',
+                          borderBottom: '1px solid var(--slate-50)',
+                          background: isRead ? 'transparent' : 'var(--rose-50)',
+                        }}
+                      >
+                        <div style={{ width: 28, height: 28, borderRadius: 'var(--radius-sm)', background: isUrgent ? '#fee2e2' : 'var(--indigo-50)', color: isUrgent ? '#dc2626' : 'var(--indigo-600)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          {isUrgent ? <AlertTriangle size={14} /> : <Info size={14} />}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--slate-900)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {n.title}
+                          </div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--slate-500)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                            {n.message}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--slate-400)', marginTop: 2 }}>{n.createdAt}</div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div style={{ padding: '0.65rem 1rem', borderTop: '1px solid var(--slate-100)', textAlign: 'center', background: 'var(--slate-50)' }}>
+                <button
+                  onClick={() => { setBellOpen(false); onOpenNotifications(); }}
+                  style={{ background: 'none', border: 'none', fontSize: '0.78rem', fontWeight: 700, color: 'var(--rose-600)', cursor: 'pointer' }}
+                >
+                  View All Notifications →
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* User Initials Chip */}
+        <button
+          onClick={onOpenProfile}
+          title={user?.name || 'Profile'}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '0.5rem',
+            padding: '0.25rem 0.6rem 0.25rem 0.25rem',
+            borderRadius: 'var(--radius-full)', border: '1px solid var(--slate-200)',
+            background: 'var(--white)', cursor: 'pointer',
+          }}
+        >
+          <div style={{ width: 28, height: 28, borderRadius: 'var(--radius-full)', background: 'var(--grad-rose)', color: '#fff', fontSize: '0.72rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {initials}
+          </div>
+          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--slate-700)', maxWidth: 110, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {(user?.name || 'User').split(' ')[0]}
+          </span>
         </button>
       </div>
     </header>
@@ -261,9 +578,9 @@ function Topbar({
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   MODERN SIDEBAR NAVIGATION
+   MODERN SIDEBAR NAVIGATION (Collapsible Desktop + Mobile Drawer)
    ═══════════════════════════════════════════════════════════════════════════ */
-function Sidebar({ user, page, setPage, onLogout, highRiskCount, pendingAppCount, onOpenProfile }) {
+function Sidebar({ user, page, setPage, onLogout, highRiskCount, pendingAppCount, onOpenProfile, isCollapsed, onToggleCollapse, isMobileOpen, onCloseMobile }) {
   const isAdmin = user.role === 'admin';
 
   const adminNav = [
@@ -294,90 +611,109 @@ function Sidebar({ user, page, setPage, onLogout, highRiskCount, pendingAppCount
   const items = isAdmin ? adminNav : doctorNav;
   const initials = (user.name || 'MC').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
+  const handleNav = (id) => {
+    setPage(id);
+    if (onCloseMobile) onCloseMobile();
+  };
+
   return (
-    <aside className="sidebar">
-      <div className="sidebar-header">
-        <div className="sidebar-logo-icon">
-          <Baby size={24} />
-        </div>
-        <div className="sidebar-brand-text">
-          <h2>Mother<span>Care+</span></h2>
-          <p>Maternity Hospital Suite</p>
-        </div>
-      </div>
-
-      <nav className="sidebar-nav">
-        <div className="sidebar-group">
-          <div className="sidebar-group-title">{isAdmin ? 'Clinical Core' : 'Doctor Workflow'}</div>
-          {items.map((n) => {
-            const Icon = n.icon;
-            const isActive = page === n.id;
-            return (
-              <button
-                key={n.id}
-                className={`nav-link ${isActive ? 'active' : ''}`}
-                onClick={() => setPage(n.id)}
-              >
-                <div className="nav-link-left">
-                  <Icon size={18} className="icon" />
-                  <span>{n.label}</span>
-                </div>
-                {n.badge > 0 && (
-                  <span className={`nav-badge ${n.badgeType || ''}`}>{n.badge}</span>
-                )}
-              </button>
-            );
-          })}
+    <>
+      {isMobileOpen && <div className="sidebar-backdrop" onClick={onCloseMobile} />}
+      <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isMobileOpen ? 'open' : ''}`}>
+        <div className="sidebar-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+            <div className="sidebar-logo-icon">
+              <Baby size={24} />
+            </div>
+            <div className="sidebar-brand-text">
+              <h2>Mother<span>Care+</span></h2>
+              <p>Maternity Hospital Suite</p>
+            </div>
+          </div>
+          <button
+            className="sidebar-collapse-btn"
+            onClick={onToggleCollapse}
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {isCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+          </button>
         </div>
 
-        {isAdmin && (
+        <nav className="sidebar-nav">
           <div className="sidebar-group">
-            <div className="sidebar-group-title">Patient Resources & Education</div>
-            {adminContentNav.map((n) => {
+            <div className="sidebar-group-title">{isAdmin ? 'Clinical Core' : 'Doctor Workflow'}</div>
+            {items.map((n) => {
               const Icon = n.icon;
               const isActive = page === n.id;
               return (
                 <button
                   key={n.id}
                   className={`nav-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setPage(n.id)}
+                  onClick={() => handleNav(n.id)}
+                  title={isCollapsed ? n.label : undefined}
                 >
                   <div className="nav-link-left">
                     <Icon size={18} className="icon" />
                     <span>{n.label}</span>
                   </div>
+                  {n.badge > 0 && (
+                    <span className={`nav-badge ${n.badgeType || ''}`}>{n.badge}</span>
+                  )}
                 </button>
               );
             })}
           </div>
-        )}
-      </nav>
 
-      <div className="sidebar-footer">
-        <div
-          className="sidebar-user-card"
-          onClick={onOpenProfile}
-          title="Click to view & edit profile"
-          style={{ cursor: 'pointer' }}
-        >
-          <div className="sidebar-user-info">
-            <div className="user-avatar-circle">{initials}</div>
-            <div className="user-details">
-              <h4>{user.name}</h4>
-              <span>{isAdmin ? 'Administrator' : (user.specialization || 'Consultant Doctor')}</span>
+          {isAdmin && (
+            <div className="sidebar-group">
+              <div className="sidebar-group-title">Patient Resources & Education</div>
+              {adminContentNav.map((n) => {
+                const Icon = n.icon;
+                const isActive = page === n.id;
+                return (
+                  <button
+                    key={n.id}
+                    className={`nav-link ${isActive ? 'active' : ''}`}
+                    onClick={() => handleNav(n.id)}
+                    title={isCollapsed ? n.label : undefined}
+                  >
+                    <div className="nav-link-left">
+                      <Icon size={18} className="icon" />
+                      <span>{n.label}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div
+            className="sidebar-user-card"
+            onClick={onOpenProfile}
+            title="Click to view & edit profile"
+            style={{ cursor: 'pointer' }}
+          >
+            <div className="sidebar-user-info">
+              <div className="user-avatar-circle">{initials}</div>
+              <div className="user-details">
+                <h4>{user.name}</h4>
+                <span>{isAdmin ? 'Administrator' : (user.specialization || 'Consultant Doctor')}</span>
+              </div>
             </div>
           </div>
+          <div className="sidebar-footer-actions">
+            <button className="btn-sidebar-profile" onClick={onOpenProfile} title="View & Edit My Profile">
+              <UserCheck size={14} /> Profile
+            </button>
+            <button className="btn-sidebar-logout" onClick={onLogout} title="Sign Out of Session">
+              <LogOut size={14} /> Sign Out
+            </button>
+          </div>
         </div>
-        <div className="sidebar-footer-actions">
-          <button className="btn-sidebar-profile" onClick={onOpenProfile} title="View & Edit My Profile">
-            <UserCheck size={14} /> Profile
-          </button>
-          <button className="btn-sidebar-logout" onClick={onLogout} title="Sign Out of Session">
-            <LogOut size={14} /> Sign Out
-          </button>
-        </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }
 
@@ -534,24 +870,29 @@ function AdminDashboard({ setPage, setSelectedMother }) {
 /* ═══════════════════════════════════════════════════════════════════════════
    NEW OPTION: HIGH-RISK MOTHER RADAR (Triage & Emergency Alert Center)
    ═══════════════════════════════════════════════════════════════════════════ */
-function HighRiskRadar({ setPage, setSelectedMother, onBack }) {
+function HighRiskRadar({ setPage, setSelectedMother, onBack, isAdmin, user }) {
   const [mothers, setMothers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [alertSentId, setAlertSentId] = useState(null);
 
   useEffect(() => {
     setLoading(true);
-    api.getMothers().then((all) => {
-      const highRisk = all.filter(
-        (m) =>
-          m.pregnancyStatus === 'High Risk' ||
-          m.riskLevel === 'High Risk' ||
-          m.riskLevel === 'Critical'
-      );
-      setMothers(highRisk);
-      setLoading(false);
-    });
-  }, []);
+    const fetchPromise = isAdmin
+      ? api.getMothers()
+      : api.doctorPatients(user?.doctor_id);
+    fetchPromise
+      .then((all) => {
+        const highRisk = (Array.isArray(all) ? all : []).filter(
+          (m) =>
+            m.pregnancyStatus === 'High Risk' ||
+            m.riskLevel === 'High Risk' ||
+            m.riskLevel === 'Critical'
+        );
+        setMothers(highRisk);
+      })
+      .catch(() => setMothers([]))
+      .finally(() => setLoading(false));
+  }, [isAdmin, user?.doctor_id]);
 
   const triggerUrgentAlert = async (m) => {
     await api.sendNotification({
@@ -644,30 +985,59 @@ function HighRiskRadar({ setPage, setSelectedMother, onBack }) {
 /* ═══════════════════════════════════════════════════════════════════════════
    ADMIN MOTHERS DIRECTORY & MIDWIFE ALLOCATION
    ═══════════════════════════════════════════════════════════════════════════ */
-function AdminMothers({ setPage, setSelectedMother, onOpenNewMother, onBack, isAdmin }) {
+function AdminMothers({ setPage, setSelectedMother, onOpenNewMother, onBack, isAdmin, user, searchQuery }) {
+  const toast = useToast();
   const [data, setData] = useState([]);
   const [midwives, setMidwives] = useState([]);
   const [loading, setLoading] = useState(true);
   const [assignModal, setAssignModal] = useState(null); // mother object
   const [selectedMidwifeId, setSelectedMidwifeId] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [localSearch, setLocalSearch] = useState('');
 
   const load = () => {
     setLoading(true);
-    Promise.all([api.getMothers(), api.getMidwives()]).then(([mList, midList]) => {
-      setData(mList);
-      setMidwives(midList);
-      setLoading(false);
-    });
+    if (isAdmin) {
+      Promise.all([api.getMothers(), api.getMidwives()])
+        .then(([mList, midList]) => {
+          setData(Array.isArray(mList) ? mList : []);
+          setMidwives(Array.isArray(midList) ? midList : []);
+        })
+        .catch(() => {
+          setData([]);
+          setMidwives([]);
+        })
+        .finally(() => setLoading(false));
+    } else {
+      api.doctorPatients(user?.doctor_id)
+        .then((mList) => {
+          setData(Array.isArray(mList) ? mList : []);
+        })
+        .catch(() => setData([]))
+        .finally(() => setLoading(false));
+    }
   };
 
-  useEffect(load, []);
+  useEffect(load, [isAdmin, user?.doctor_id]);
 
   const handleAssignSave = async () => {
     if (!selectedMidwifeId) return;
     await api.assignMidwife(assignModal.motherId, Number(selectedMidwifeId));
+    toast.success('Midwife Assigned', `Public Health Midwife assigned to ${assignModal.name}.`);
     setAssignModal(null);
     load();
   };
+
+  const q = (localSearch || searchQuery || '').toLowerCase();
+  const filteredData = data.filter((m) => {
+    const matchesQuery = !q ||
+      (m.name || '').toLowerCase().includes(q) ||
+      (m.phone || '').includes(q) ||
+      (m.address || '').toLowerCase().includes(q);
+    const status = m.pregnancyStatus || m.riskLevel || 'Active';
+    const matchesStatus = statusFilter === 'All' || status === statusFilter || (statusFilter === 'High Risk' && m.riskLevel === 'Critical');
+    return matchesQuery && matchesStatus;
+  });
 
   return (
     <>
@@ -692,6 +1062,28 @@ function AdminMothers({ setPage, setSelectedMother, onOpenNewMother, onBack, isA
         <LoadingSpinner />
       ) : (
         <div className="card-modern">
+          <div className="table-toolbar">
+            <div className="filter-pills">
+              {['All', 'Active', 'High Risk'].map((st) => (
+                <button
+                  key={st}
+                  className={`filter-pill ${statusFilter === st ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            <div style={{ position: 'relative', minWidth: 230 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--slate-400)' }} />
+              <input
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                placeholder="Filter by name, phone, address..."
+                style={{ width: '100%', padding: '0.45rem 0.75rem 0.45rem 2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--slate-200)', fontSize: '0.82rem' }}
+              />
+            </div>
+          </div>
           <div className="table-responsive">
             <table className="modern-table">
               <thead>
@@ -706,7 +1098,13 @@ function AdminMothers({ setPage, setSelectedMother, onOpenNewMother, onBack, isA
                 </tr>
               </thead>
               <tbody>
-                {data.map((m) => (
+                {filteredData.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--slate-400)' }}>
+                      No matching mothers found.
+                    </td>
+                  </tr>
+                ) : filteredData.map((m) => (
                   <tr key={m.motherId}>
                     <td
                       style={{ cursor: 'pointer' }}
@@ -795,12 +1193,13 @@ function AdminMothers({ setPage, setSelectedMother, onOpenNewMother, onBack, isA
    CRUD PAGE HELPER (Doctors, Midwives)
    ═══════════════════════════════════════════════════════════════════════════ */
 function CrudPage({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, columns, formFields, idKey, onBack }) {
+  const toast = useToast();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // null | 'add' | item
   const [viewItem, setViewItem] = useState(null); // null | item
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [form, setForm] = useState({});
-  const [feedbackMsg, setFeedbackMsg] = useState('');
 
   const load = useCallback(() => {
     setLoading(true);
@@ -828,21 +1227,25 @@ function CrudPage({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, co
   const save = async () => {
     if (modal === 'add') {
       await createFn(form);
-      setFeedbackMsg(`New ${title.slice(0, -1)} added successfully!`);
+      toast.success(`${title.slice(0, -1)} Registered`, `New ${title.slice(0, -1).toLowerCase()} added successfully.`);
     } else {
       await updateFn(modal[idKey], form);
-      setFeedbackMsg(`${title.slice(0, -1)} profile updated successfully!`);
+      toast.success('Profile Updated', `${title.slice(0, -1)} profile updated successfully.`);
     }
     close();
     load();
-    setTimeout(() => setFeedbackMsg(''), 3500);
   };
 
-  const remove = async (id) => {
-    if (window.confirm(`Are you sure you want to remove this ${title.slice(0, -1).toLowerCase()} profile?`)) {
-      await deleteFn(id);
-      load();
-    }
+  const remove = (id) => {
+    setConfirmDeleteId(id);
+  };
+
+  const confirmRemove = async () => {
+    if (!confirmDeleteId) return;
+    await deleteFn(confirmDeleteId);
+    toast.info(`${title.slice(0, -1)} Removed`, `The ${title.slice(0, -1).toLowerCase()} profile has been removed.`);
+    setConfirmDeleteId(null);
+    load();
   };
 
   return (
@@ -863,12 +1266,6 @@ function CrudPage({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, co
           </button>
         </div>
       </div>
-
-      {feedbackMsg && (
-        <div style={{ background: 'var(--emerald-50)', color: 'var(--emerald-600)', border: '1px solid var(--emerald-200)', padding: '0.85rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
-          <CheckCircle2 size={18} /> {feedbackMsg}
-        </div>
-      )}
 
       {loading ? (
         <LoadingSpinner />
@@ -1023,6 +1420,15 @@ function CrudPage({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, co
           ))}
         </Modal>
       )}
+
+      {confirmDeleteId && (
+        <ConfirmModal
+          title={`Remove ${title.slice(0, -1)}`}
+          message={`Are you sure you want to remove this ${title.slice(0, -1).toLowerCase()} profile? This action cannot be undone.`}
+          onConfirm={confirmRemove}
+          onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
     </>
   );
 }
@@ -1030,9 +1436,16 @@ function CrudPage({ title, icon: Icon, fetchFn, createFn, updateFn, deleteFn, co
 /* ═══════════════════════════════════════════════════════════════════════════
    APPOINTMENTS VIEW (Admin & Doctor shared workflow)
    ═══════════════════════════════════════════════════════════════════════════ */
-function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelectedAppointment, onBack }) {
+function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelectedAppointment, onBack, searchQuery }) {
+  const toast = useToast();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [newAppModal, setNewAppModal] = useState(false);
+  const [mothers, setMothers] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [appForm, setAppForm] = useState({ motherId: '', doctorId: '', appointmentDate: '', appointmentTime: '', reason: '' });
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [localSearch, setLocalSearch] = useState('');
 
   const load = () => {
     setLoading(true);
@@ -1045,11 +1458,43 @@ function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelect
 
   useEffect(load, [isAdmin, user]);
 
+  useEffect(() => {
+    if (newAppModal) {
+      Promise.all([api.getMothers(), api.getDoctors()]).then(([mList, dList]) => {
+        setMothers(mList);
+        setDoctors(dList);
+      });
+    }
+  }, [newAppModal]);
+
   const updateStatus = async (id, status) => {
     const updater = isAdmin ? api.updateAdminAppointmentStatus : api.updateAppointmentStatus;
     await updater(id, status);
+    toast.success(`Appointment ${status}`, `Clinical appointment status updated to ${status}.`);
     load();
   };
+
+  const handleCreateAppointment = async () => {
+    if (!appForm.motherId || !appForm.doctorId || !appForm.appointmentDate) {
+      toast.warning('Missing Details', 'Please select a mother, doctor, and date.');
+      return;
+    }
+    await api.createAppointment(appForm);
+    toast.success('Appointment Scheduled', 'New clinical appointment added to the schedule.');
+    setNewAppModal(false);
+    setAppForm({ motherId: '', doctorId: '', appointmentDate: '', appointmentTime: '', reason: '' });
+    load();
+  };
+
+  const q = (localSearch || searchQuery || '').toLowerCase();
+  const filteredData = data.filter((a) => {
+    const matchesQuery = !q ||
+      (a.motherName || '').toLowerCase().includes(q) ||
+      (a.doctorName || '').toLowerCase().includes(q) ||
+      (a.reason || '').toLowerCase().includes(q);
+    const matchesStatus = statusFilter === 'All' || a.status === statusFilter;
+    return matchesQuery && matchesStatus;
+  });
 
   return (
     <>
@@ -1058,17 +1503,44 @@ function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelect
           <h1><Calendar size={28} color="var(--sky-500)" /> Clinical Appointments Management</h1>
           <p>Approve consultations, manage prenatal examination schedules, and diagnostic reviews</p>
         </div>
-        {onBack && (
-          <button className="btn-secondary" onClick={onBack}>
-            <ArrowLeft size={16} /> Back
+        <div className="btn-group">
+          {onBack && (
+            <button className="btn-secondary" onClick={onBack}>
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          <button className="btn-primary" onClick={() => setNewAppModal(true)}>
+            <Plus size={16} /> New Appointment
           </button>
-        )}
+        </div>
       </div>
 
       {loading ? (
         <LoadingSpinner />
       ) : (
         <div className="card-modern">
+          <div className="table-toolbar">
+            <div className="filter-pills">
+              {['All', 'Pending', 'Confirmed', 'Completed', 'Cancelled'].map((st) => (
+                <button
+                  key={st}
+                  className={`filter-pill ${statusFilter === st ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            <div style={{ position: 'relative', minWidth: 230 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--slate-400)' }} />
+              <input
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                placeholder="Filter by mother, doctor, reason..."
+                style={{ width: '100%', padding: '0.45rem 0.75rem 0.45rem 2rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--slate-200)', fontSize: '0.82rem' }}
+              />
+            </div>
+          </div>
           <div className="table-responsive">
             <table className="modern-table">
               <thead>
@@ -1082,7 +1554,7 @@ function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelect
                 </tr>
               </thead>
               <tbody>
-                {data.map((a) => (
+                {filteredData.map((a) => (
                   <tr key={a.appointmentId}>
                     <td>
                       <div
@@ -1142,6 +1614,71 @@ function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelect
           </div>
         </div>
       )}
+
+      {/* New Appointment Modal */}
+      {newAppModal && (
+        <Modal
+          title="Schedule New Clinical Appointment"
+          onClose={() => setNewAppModal(false)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setNewAppModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handleCreateAppointment}>Create Appointment</button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Patient (Mother)</label>
+            <select
+              value={appForm.motherId}
+              onChange={(e) => setAppForm((p) => ({ ...p, motherId: e.target.value }))}
+            >
+              <option value="">Select a patient...</option>
+              {mothers.map((m) => (
+                <option key={m.motherId} value={m.motherId}>{m.name} — {m.phone}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Consultant Doctor</label>
+            <select
+              value={appForm.doctorId}
+              onChange={(e) => setAppForm((p) => ({ ...p, doctorId: e.target.value }))}
+            >
+              <option value="">Select a doctor...</option>
+              {doctors.map((d) => (
+                <option key={d.doctorId} value={d.doctorId}>{d.name} — {d.specialization}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Appointment Date</label>
+              <input
+                type="date"
+                value={appForm.appointmentDate}
+                onChange={(e) => setAppForm((p) => ({ ...p, appointmentDate: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>Appointment Time</label>
+              <input
+                type="time"
+                value={appForm.appointmentTime}
+                onChange={(e) => setAppForm((p) => ({ ...p, appointmentTime: e.target.value }))}
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Clinical Reason / Purpose</label>
+            <input
+              value={appForm.reason}
+              onChange={(e) => setAppForm((p) => ({ ...p, reason: e.target.value }))}
+              placeholder="e.g. Routine 28-week prenatal check"
+            />
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -1150,11 +1687,43 @@ function AppointmentsView({ isAdmin, user, setPage, setSelectedMother, setSelect
    PATIENT DOSSIER (With 40-Week Timeline, Fruit Comparison & Clinical Chart)
    ═══════════════════════════════════════════════════════════════════════════ */
 function PatientDossier({ motherId, onBack }) {
+  const toast = useToast();
   const [d, setD] = useState(null);
+  const [vitalsModal, setVitalsModal] = useState(false);
+  const [vitalsForm, setVitalsForm] = useState({
+    weight: '',
+    bloodPressure: '',
+    bloodSugar: '',
+    waterIntake: '',
+    notes: '',
+  });
+  const [savingVitals, setSavingVitals] = useState(false);
 
-  useEffect(() => {
+  const [vaccineModal, setVaccineModal] = useState(false);
+  const [vaccineForm, setVaccineForm] = useState({
+    vaccineName: '',
+    vaccinationDate: new Date().toISOString().slice(0, 10),
+    nextDate: '',
+    status: 'Scheduled',
+  });
+  const [savingVaccine, setSavingVaccine] = useState(false);
+
+  const [growthModal, setGrowthModal] = useState(false);
+  const [growthForm, setGrowthForm] = useState({
+    week: '',
+    weight: '',
+    length: '',
+    notes: '',
+  });
+  const [savingGrowth, setSavingGrowth] = useState(false);
+
+  const loadDossier = useCallback(() => {
     api.patientDossier(motherId).then(setD);
   }, [motherId]);
+
+  useEffect(() => {
+    loadDossier();
+  }, [loadDossier]);
 
   if (!d) return <LoadingSpinner />;
 
@@ -1162,6 +1731,77 @@ function PatientDossier({ motherId, onBack }) {
   const currentWeek = d.pregnancy ? d.pregnancy.currentWeek : 24;
   const babySize = getBabySize(currentWeek);
   const progressPercent = Math.min(100, Math.round((currentWeek / 40) * 100));
+  const latestRecord = (d.healthRecords && d.healthRecords[0]) || {};
+
+  const handleSaveVitals = async () => {
+    if (!vitalsForm.weight && !vitalsForm.bloodPressure) return;
+    setSavingVitals(true);
+    await api.addHealthRecord(motherId, vitalsForm);
+    setSavingVitals(false);
+    setVitalsModal(false);
+    setVitalsForm({ weight: '', bloodPressure: '', bloodSugar: '', waterIntake: '', notes: '' });
+    loadDossier();
+  };
+
+  const handleSaveVaccination = async () => {
+    if (!vaccineForm.vaccineName.trim()) {
+      toast.error('Missing Vaccine Name', 'Please enter a vaccine name.');
+      return;
+    }
+    setSavingVaccine(true);
+    try {
+      await api.addVaccination({
+        motherId: Number(motherId),
+        vaccineName: vaccineForm.vaccineName.trim(),
+        vaccinationDate: vaccineForm.vaccinationDate || new Date().toISOString().slice(0, 10),
+        nextDate: vaccineForm.nextDate || null,
+        status: vaccineForm.status || 'Scheduled',
+      });
+      toast.success('Vaccination Saved', `${vaccineForm.vaccineName} has been added and mother notified.`);
+      setVaccineModal(false);
+      setVaccineForm({
+        vaccineName: '',
+        vaccinationDate: new Date().toISOString().slice(0, 10),
+        nextDate: '',
+        status: 'Scheduled',
+      });
+      loadDossier();
+    } catch (e) {
+      toast.error('Save Failed', e.message || 'Unable to save vaccination record.');
+    } finally {
+      setSavingVaccine(false);
+    }
+  };
+
+  const handleSaveGrowth = async () => {
+    const pregnancyId = d?.pregnancy?.pregnancyId;
+    if (!pregnancyId) {
+      toast.error('No Active Pregnancy', 'This mother does not have an active pregnancy record.');
+      return;
+    }
+    if (!growthForm.week || !growthForm.weight) {
+      toast.error('Missing Fields', 'Please enter gestation week and estimated fetal weight.');
+      return;
+    }
+    setSavingGrowth(true);
+    try {
+      await api.addBabyGrowth({
+        pregnancyId: Number(pregnancyId),
+        week: Number(growthForm.week),
+        weight: Number(growthForm.weight),
+        length: growthForm.length ? Number(growthForm.length) : 0,
+        notes: growthForm.notes || '',
+      });
+      toast.success('Baby Growth Recorded', `Week ${growthForm.week} milestone saved.`);
+      setGrowthModal(false);
+      setGrowthForm({ week: '', weight: '', length: '', notes: '' });
+      loadDossier();
+    } catch (e) {
+      toast.error('Save Failed', e.message || 'Unable to save baby growth milestone.');
+    } finally {
+      setSavingGrowth(false);
+    }
+  };
 
   const printChart = () => {
     window.print();
@@ -1258,17 +1898,17 @@ function PatientDossier({ motherId, onBack }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', textAlign: 'center' }}>
               <div style={{ padding: '0.85rem', background: 'var(--rose-50)', borderRadius: 'var(--radius-md)' }}>
                 <span style={{ fontSize: '0.72rem', color: 'var(--rose-600)', fontWeight: 700 }}>Blood Pressure</span>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--rose-700)' }}>120/80</h3>
-                <span style={{ fontSize: '0.7rem', color: 'var(--rose-500)' }}>Normal</span>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--rose-700)' }}>{latestRecord.bloodPressure || '120/80'}</h3>
+                <span style={{ fontSize: '0.7rem', color: 'var(--rose-500)' }}>{latestRecord.recordDate || 'Latest'}</span>
               </div>
               <div style={{ padding: '0.85rem', background: 'var(--indigo-50)', borderRadius: 'var(--radius-md)' }}>
                 <span style={{ fontSize: '0.72rem', color: 'var(--indigo-600)', fontWeight: 700 }}>Maternal Weight</span>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--indigo-700)' }}>68.5 kg</h3>
-                <span style={{ fontSize: '0.7rem', color: 'var(--indigo-500)' }}>+4.2 kg overall</span>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--indigo-700)' }}>{latestRecord.weight ? `${latestRecord.weight} kg` : '68.5 kg'}</h3>
+                <span style={{ fontSize: '0.7rem', color: 'var(--indigo-500)' }}>Latest Checkup</span>
               </div>
               <div style={{ padding: '0.85rem', background: 'var(--emerald-50)', borderRadius: 'var(--radius-md)' }}>
                 <span style={{ fontSize: '0.72rem', color: 'var(--emerald-600)', fontWeight: 700 }}>Blood Glucose</span>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--emerald-700)' }}>92 mg/dL</h3>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--emerald-700)' }}>{latestRecord.bloodSugar || '92 mg/dL'}</h3>
                 <span style={{ fontSize: '0.7rem', color: 'var(--emerald-500)' }}>Fasting</span>
               </div>
             </div>
@@ -1280,6 +1920,9 @@ function PatientDossier({ motherId, onBack }) {
       <div className="card-modern">
         <div className="card-modern-header">
           <h2><HeartPulse size={18} color="var(--rose-500)" /> Antenatal Clinical Checkup Records</h2>
+          <button className="btn-primary btn-sm" onClick={() => setVitalsModal(true)}>
+            <Plus size={14} /> Add Health Record
+          </button>
         </div>
         <div className="table-responsive">
           <table className="modern-table">
@@ -1314,6 +1957,9 @@ function PatientDossier({ motherId, onBack }) {
         <div className="card-modern">
           <div className="card-modern-header">
             <h2><ShieldCheck size={18} color="var(--emerald-500)" /> Vaccinations & Immunizations</h2>
+            <button className="btn-primary btn-sm" onClick={() => setVaccineModal(true)}>
+              <Plus size={14} /> Add Vaccination
+            </button>
           </div>
           <div className="table-responsive">
             <table className="modern-table">
@@ -1326,14 +1972,22 @@ function PatientDossier({ motherId, onBack }) {
                 </tr>
               </thead>
               <tbody>
-                {(d.vaccinations || []).map((v, i) => (
-                  <tr key={i}>
-                    <td><strong>{v.vaccineName}</strong></td>
-                    <td>{v.vaccinationDate}</td>
-                    <td>{v.nextDate}</td>
-                    <td><StatusBadge status={v.status} /></td>
+                {(d.vaccinations || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--slate-400)', padding: '1.5rem' }}>
+                      No vaccination records yet.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  (d.vaccinations || []).map((v, i) => (
+                    <tr key={i}>
+                      <td><strong>{v.vaccineName}</strong></td>
+                      <td>{v.vaccinationDate}</td>
+                      <td>{v.nextDate || '—'}</td>
+                      <td><StatusBadge status={v.status} /></td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1367,6 +2021,229 @@ function PatientDossier({ motherId, onBack }) {
           </div>
         </div>
       </div>
+      {/* Baby Growth Milestones */}
+      <div className="card-modern" style={{ marginBottom: '1.5rem' }}>
+        <div className="card-modern-header">
+          <h2><Baby size={18} color="var(--rose-500)" /> Baby Growth Milestones & Ultrasound Tracking</h2>
+          <button
+            className="btn-primary btn-sm"
+            onClick={() => {
+              setGrowthForm((p) => ({ ...p, week: p.week || String(currentWeek) }));
+              setGrowthModal(true);
+            }}
+          >
+            <Plus size={14} /> Add Growth / Ultrasound
+          </button>
+        </div>
+        <div className="table-responsive">
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Gestation Week</th>
+                <th>Estimated Fetal Weight</th>
+                <th>Crown-to-Heel Length</th>
+                <th>Sonography & Clinical Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(d.babyGrowths || []).length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ textAlign: 'center', color: 'var(--slate-400)', padding: '1.5rem' }}>
+                    No baby growth or ultrasound records yet.
+                  </td>
+                </tr>
+              ) : (
+                (d.babyGrowths || []).map((g, i) => (
+                  <tr key={i}>
+                    <td><strong>Week {g.week}</strong></td>
+                    <td><span className="badge-pill active">{g.weight} g</span></td>
+                    <td>{g.length} cm</td>
+                    <td>{g.notes || '—'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add Vaccination Modal */}
+      {vaccineModal && (
+        <Modal
+          title={`Add Vaccination — ${m.name}`}
+          onClose={() => setVaccineModal(false)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setVaccineModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handleSaveVaccination} disabled={savingVaccine}>
+                {savingVaccine ? 'Saving...' : 'Save Vaccination'}
+              </button>
+            </>
+          }
+        >
+          <div className="form-group">
+            <label>Vaccine Name</label>
+            <input
+              type="text"
+              value={vaccineForm.vaccineName}
+              onChange={(e) => setVaccineForm((p) => ({ ...p, vaccineName: e.target.value }))}
+              placeholder="e.g. Tetanus Toxoid (TT 1), Tdap, Influenza"
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Date Administered / Scheduled</label>
+              <input
+                type="date"
+                value={vaccineForm.vaccinationDate}
+                onChange={(e) => setVaccineForm((p) => ({ ...p, vaccinationDate: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>Next Dose Date (Optional)</label>
+              <input
+                type="date"
+                value={vaccineForm.nextDate}
+                onChange={(e) => setVaccineForm((p) => ({ ...p, nextDate: e.target.value }))}
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Status</label>
+            <select
+              value={vaccineForm.status}
+              onChange={(e) => setVaccineForm((p) => ({ ...p, status: e.target.value }))}
+            >
+              <option value="Scheduled">Scheduled</option>
+              <option value="Completed">Completed</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </div>
+        </Modal>
+      )}
+
+      {/* Add Baby Growth / Ultrasound Modal */}
+      {growthModal && (
+        <Modal
+          title={`Log Baby Growth & Ultrasound — ${m.name}`}
+          onClose={() => setGrowthModal(false)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setGrowthModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handleSaveGrowth} disabled={savingGrowth}>
+                {savingGrowth ? 'Saving...' : 'Save Growth Record'}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Gestation Week</label>
+              <input
+                type="number"
+                min="1"
+                max="42"
+                value={growthForm.week}
+                onChange={(e) => setGrowthForm((p) => ({ ...p, week: e.target.value }))}
+                placeholder="e.g. 24"
+              />
+            </div>
+            <div className="form-group">
+              <label>Fetal Weight (g)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={growthForm.weight}
+                onChange={(e) => setGrowthForm((p) => ({ ...p, weight: e.target.value }))}
+                placeholder="e.g. 600"
+              />
+            </div>
+            <div className="form-group">
+              <label>Length (cm)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={growthForm.length}
+                onChange={(e) => setGrowthForm((p) => ({ ...p, length: e.target.value }))}
+                placeholder="e.g. 30"
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Sonography & Clinical Notes</label>
+            <textarea
+              rows={3}
+              value={growthForm.notes}
+              onChange={(e) => setGrowthForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="e.g. Normal fetal heart rate 144 bpm, placenta posterior, normal amniotic fluid..."
+            />
+          </div>
+        </Modal>
+      )}
+
+      {/* Add Health Record / Vitals Modal */}
+      {vitalsModal && (
+        <Modal
+          title={`Log Antenatal Vitals — ${m.name}`}
+          onClose={() => setVitalsModal(false)}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={() => setVitalsModal(false)}>Cancel</button>
+              <button className="btn-primary" onClick={handleSaveVitals} disabled={savingVitals}>
+                {savingVitals ? 'Saving...' : 'Save Health Record'}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Maternal Weight (kg)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={vitalsForm.weight}
+                onChange={(e) => setVitalsForm((p) => ({ ...p, weight: e.target.value }))}
+                placeholder="e.g. 69.2"
+              />
+            </div>
+            <div className="form-group">
+              <label>Blood Pressure (mmHg)</label>
+              <input
+                value={vitalsForm.bloodPressure}
+                onChange={(e) => setVitalsForm((p) => ({ ...p, bloodPressure: e.target.value }))}
+                placeholder="e.g. 120/80"
+              />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Blood Sugar</label>
+              <input
+                value={vitalsForm.bloodSugar}
+                onChange={(e) => setVitalsForm((p) => ({ ...p, bloodSugar: e.target.value }))}
+                placeholder="e.g. 92 mg/dL"
+              />
+            </div>
+            <div className="form-group">
+              <label>Daily Hydration</label>
+              <input
+                value={vitalsForm.waterIntake}
+                onChange={(e) => setVitalsForm((p) => ({ ...p, waterIntake: e.target.value }))}
+                placeholder="e.g. 2.8L"
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>Clinical Notes & Fetal Heart Rate</label>
+            <textarea
+              rows={3}
+              value={vitalsForm.notes}
+              onChange={(e) => setVitalsForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="e.g. Fetal heart rate 144 bpm, normal fundal height..."
+            />
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -2121,37 +2998,222 @@ function UserProfileModal({ user, onClose, onUpdateUser }) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   DOCTOR DASHBOARD (Clinical Workflow View)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function DoctorDashboard({ user, setPage, setSelectedMother }) {
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    api.doctorStats(user.doctor_id).then(setStats);
+  }, [user.doctor_id]);
+
+  if (!stats) return <LoadingSpinner />;
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-header-title">
+          <h1><LayoutDashboard size={28} color="var(--rose-500)" /> Clinical Dashboard</h1>
+          <p>Welcome back, {user.name} — here is your daily patient workflow overview</p>
+        </div>
+        <button className="btn-primary" onClick={() => setPage('appointments')}>
+          <Calendar size={16} /> View Appointments
+        </button>
+      </div>
+
+      {/* KPI Stats Grid */}
+      <div className="stats-grid">
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper sky"><Calendar size={22} /></div>
+            <span className="stat-trend-tag positive">Today</span>
+          </div>
+          <div className="stat-number">{stats.todayAppointmentsCount}</div>
+          <div className="stat-label-text">Today's Consultations</div>
+        </div>
+
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper amber"><Clock size={22} /></div>
+            <span className="stat-trend-tag alert">Action Needed</span>
+          </div>
+          <div className="stat-number" style={{ color: 'var(--amber-600)' }}>{stats.pendingAppointmentsCount}</div>
+          <div className="stat-label-text">Pending Approvals</div>
+        </div>
+
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper rose"><AlertTriangle size={22} /></div>
+            <span className="stat-trend-tag alert">Monitor</span>
+          </div>
+          <div className="stat-number" style={{ color: 'var(--rose-600)' }}>{stats.highRiskPatientsCount}</div>
+          <div className="stat-label-text">High-Risk Patients</div>
+        </div>
+
+        <div className="stat-card-modern">
+          <div className="stat-card-top">
+            <div className="stat-icon-wrapper emerald"><CheckCircle2 size={22} /></div>
+            <span className="stat-trend-tag positive">Done</span>
+          </div>
+          <div className="stat-number">{stats.completedAppointmentsCount}</div>
+          <div className="stat-label-text">Completed Consultations</div>
+        </div>
+      </div>
+
+      {/* Dual Tables */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><Calendar size={18} color="var(--sky-500)" /> Upcoming Appointments</h2>
+            <button className="btn-secondary btn-sm" onClick={() => setPage('appointments')}>View All</button>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Date & Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(stats.upcomingAppointments || []).map((a) => (
+                  <tr key={a.appointmentId}>
+                    <td>
+                      <div style={{ fontWeight: 700, color: 'var(--rose-600)' }}>{a.motherName}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{a.reason}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{a.appointmentDate}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{a.appointmentTime}</div>
+                    </td>
+                    <td><StatusBadge status={a.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card-modern">
+          <div className="card-modern-header">
+            <h2><Users size={18} color="var(--rose-500)" /> Assigned Patients</h2>
+            <button className="btn-secondary btn-sm" onClick={() => setPage('patients')}>View All</button>
+          </div>
+          <div className="table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Mother</th>
+                  <th>Week</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(stats.assignedPatients || []).map((m) => (
+                  <tr
+                    key={m.motherId}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      setSelectedMother(m.motherId);
+                      setPage('patient-dossier');
+                    }}
+                  >
+                    <td>
+                      <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{m.name}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>{m.phone}</div>
+                    </td>
+                    <td><span style={{ fontWeight: 600 }}>Week {m.currentWeek || '—'}</span></td>
+                    <td><StatusBadge status={m.pregnancyStatus || m.riskLevel} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    MAIN APP ORCHESTRATOR
    ═══════════════════════════════════════════════════════════════════════════ */
-export default function App() {
+function AppContent() {
+  const toast = useToast();
   const [user, setUser] = useState(() => {
     try {
-      return (
-        JSON.parse(localStorage.getItem('mc_user')) || {
-          user_id: 1,
-          name: 'Dr. Nimal Wickramasinghe (Admin)',
-          email: 'admin@mothercare.lk',
-          role: 'admin',
-          phone: '0771234567',
-        }
-      );
+      return JSON.parse(localStorage.getItem('mc_user')) || null;
     } catch {
       return null;
     }
   });
+  const [authView, setAuthView] = useState('landing'); // 'landing' | 'login'
 
   const [page, setPage] = useState('dashboard');
   const [pageHistory, setPageHistory] = useState([]);
   const [selectedMother, setSelectedMother] = useState(null);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [newMotherModal, setNewMotherModal] = useState(false);
   const [newMotherForm, setNewMotherForm] = useState({});
+  const [createdMotherCreds, setCreatedMotherCreds] = useState(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // High risk & pending counts
-  const [highRiskCount, setHighRiskCount] = useState(2);
-  const [pendingAppCount, setPendingAppCount] = useState(3);
+  // High risk, pending & notification counts
+  const [highRiskCount, setHighRiskCount] = useState(0);
+  const [pendingAppCount, setPendingAppCount] = useState(0);
+  const [notificationsCount, setNotificationsCount] = useState(0);
+
+  const refreshCounts = useCallback(() => {
+    if (!user) return;
+    if (user.role === 'admin') {
+      api.adminStats()
+        .then((stats) => {
+          setHighRiskCount(stats.highRiskPregnancies || 0);
+          setPendingAppCount(stats.pendingAppointments || 0);
+        })
+        .catch(() => {});
+    } else {
+      api.doctorStats(user?.doctor_id)
+        .then((stats) => {
+          setHighRiskCount(stats.highRiskPatientsCount || 0);
+          setPendingAppCount(stats.pendingAppointmentsCount || 0);
+        })
+        .catch(() => {});
+    }
+    api.getNotifications()
+      .then((list) => {
+        setNotificationsCount(Array.isArray(list) ? list.length : 0);
+      })
+      .catch(() => {});
+  }, [user]);
+
+  useEffect(() => {
+    refreshCounts();
+  }, [page, refreshCounts]);
+
+  const getPageTitle = (p) => {
+    const map = {
+      dashboard: 'Dashboard Overview',
+      radar: 'High-Risk Mother Radar',
+      mothers: 'Registered Mothers',
+      patients: 'My Assigned Patients',
+      appointments: 'Clinical Appointments',
+      doctors: 'Obstetricians & Doctors',
+      midwives: 'Public Health Midwives',
+      articles: 'Health Articles CMS',
+      exercises: 'Exercise & Yoga Plans',
+      nutrition: 'Nutrition & Diets',
+      notifications: 'Clinical Notifications',
+      feedback: 'Mother Feedback & Reviews',
+      'patient-dossier': 'Patient Clinical Dossier',
+      diagnose: 'Clinical Diagnosis & Rx',
+    };
+    return map[p] || 'MotherCare+';
+  };
 
   const navigateTo = (targetPage, extra = {}) => {
     if (targetPage !== page) {
@@ -2188,18 +3250,48 @@ export default function App() {
   const handleLogout = () => {
     setUser(null);
     localStorage.removeItem('mc_user');
+    localStorage.removeItem('mc_token');
     setPageHistory([]);
     setPage('dashboard');
+    setAuthView('landing');
   };
 
   const handleCreateMother = async () => {
-    await api.createMother(newMotherForm);
-    setNewMotherModal(false);
-    setNewMotherForm({});
-    navigateTo('mothers');
+    if (!newMotherForm.name) {
+      toast.warning('Name Required', 'Please enter the mother full name.');
+      return;
+    }
+    try {
+      const created = await api.createMother(newMotherForm);
+      toast.success('Mother Registered', `${newMotherForm.name} has been added to MotherCare+.`);
+      if (created?.tempPassword) {
+        setCreatedMotherCreds({
+          name: created.name || newMotherForm.name,
+          email: created.email || newMotherForm.email,
+          tempPassword: created.tempPassword,
+        });
+      }
+      setNewMotherModal(false);
+      setNewMotherForm({});
+      refreshCounts();
+      navigateTo('mothers');
+    } catch (err) {
+      toast.error('Registration Failed', err.message || 'Could not register mother.');
+    }
   };
 
-  if (!user) return <LoginPage onLogin={handleLogin} />;
+  if (!user) {
+    if (authView === 'login') {
+      return <LoginPage onLogin={handleLogin} onBackToHome={() => setAuthView('landing')} />;
+    }
+    return (
+      <LandingPage
+        user={user}
+        onSignIn={() => setAuthView('login')}
+        onEnterWorkspace={() => {}}
+      />
+    );
+  }
 
   const isAdmin = user.role === 'admin';
 
@@ -2232,20 +3324,35 @@ export default function App() {
             navigateTo('patient-dossier', { motherId: id });
           }}
           onBack={handleBack}
+          isAdmin={isAdmin}
+          user={user}
         />
       );
     }
 
     if (page === 'dashboard') {
-      return (
-        <AdminDashboard
-          setPage={navigateTo}
-          setSelectedMother={(id) => {
-            setSelectedMother(id);
-            navigateTo('patient-dossier', { motherId: id });
-          }}
-        />
-      );
+      if (isAdmin) {
+        return (
+          <AdminDashboard
+            setPage={navigateTo}
+            setSelectedMother={(id) => {
+              setSelectedMother(id);
+              navigateTo('patient-dossier', { motherId: id });
+            }}
+          />
+        );
+      } else {
+        return (
+          <DoctorDashboard
+            user={user}
+            setPage={navigateTo}
+            setSelectedMother={(id) => {
+              setSelectedMother(id);
+              navigateTo('patient-dossier', { motherId: id });
+            }}
+          />
+        );
+      }
     }
 
     if (page === 'mothers' || page === 'patients') {
@@ -2259,6 +3366,7 @@ export default function App() {
           onOpenNewMother={() => setNewMotherModal(true)}
           onBack={handleBack}
           isAdmin={isAdmin}
+          user={user}
         />
       );
     }
@@ -2421,21 +3529,45 @@ export default function App() {
         onOpenProfile={() => setProfileModalOpen(true)}
         highRiskCount={highRiskCount}
         pendingAppCount={pendingAppCount}
+        isCollapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        isMobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <div className="main-wrapper">
+      <div className={`main-wrapper ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
         <Topbar
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
+          user={user}
+          pageTitle={getPageTitle(page)}
           onNewMotherClick={() => setNewMotherModal(true)}
-          notificationsCount={3}
+          notificationsCount={notificationsCount}
           onOpenNotifications={() => navigateTo('notifications')}
           canGoBack={page !== 'dashboard'}
           onBack={handleBack}
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenMobile={() => setMobileMenuOpen(true)}
+          onOpenProfile={() => setProfileModalOpen(true)}
+          onRefreshCounts={refreshCounts}
         />
 
         <main className="page-container">{renderContent()}</main>
       </div>
+
+      {/* Role-Aware Global Search Modal (Ctrl+K) */}
+      {searchOpen && (
+        <GlobalSearchModal
+          user={user}
+          onClose={() => setSearchOpen(false)}
+          onNavigate={(targetPage, motherId) => {
+            if (targetPage === 'patient-dossier' && motherId) {
+              setSelectedMother(motherId);
+              navigateTo('patient-dossier', { motherId });
+            } else {
+              navigateTo(targetPage);
+            }
+          }}
+        />
+      )}
 
       {/* User Profile & Account Settings Modal (Admin & Doctor) */}
       {profileModalOpen && (
@@ -2469,13 +3601,24 @@ export default function App() {
               placeholder="e.g. Kasuni Jayawardena"
             />
           </div>
-          <div className="form-group">
-            <label>Contact Phone</label>
-            <input
-              value={newMotherForm.phone || ''}
-              onChange={(e) => setNewMotherForm((p) => ({ ...p, phone: e.target.value }))}
-              placeholder="07xxxxxxxx"
-            />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Email Address</label>
+              <input
+                type="email"
+                value={newMotherForm.email || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, email: e.target.value }))}
+                placeholder="e.g. kasuni@gmail.com"
+              />
+            </div>
+            <div className="form-group">
+              <label>Contact Phone</label>
+              <input
+                value={newMotherForm.phone || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, phone: e.target.value }))}
+                placeholder="07xxxxxxxx"
+              />
+            </div>
           </div>
           <div className="form-group">
             <label>Residential Address</label>
@@ -2487,6 +3630,41 @@ export default function App() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div className="form-group">
+              <label>Date of Birth</label>
+              <input
+                type="date"
+                value={newMotherForm.dateOfBirth || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, dateOfBirth: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>NIC Number</label>
+              <input
+                value={newMotherForm.nic || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, nic: e.target.value }))}
+                placeholder="e.g. 199612345678"
+              />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="form-group">
+              <label>Blood Group</label>
+              <select
+                value={newMotherForm.bloodGroup || ''}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, bloodGroup: e.target.value }))}
+              >
+                <option value="">Select blood group...</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+              </select>
+            </div>
+            <div className="form-group">
               <label>Current Gestational Week</label>
               <input
                 type="number"
@@ -2495,6 +3673,8 @@ export default function App() {
                 placeholder="e.g. 24"
               />
             </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div className="form-group">
               <label>Estimated Due Date</label>
               <input
@@ -2503,19 +3683,69 @@ export default function App() {
                 onChange={(e) => setNewMotherForm((p) => ({ ...p, dueDate: e.target.value }))}
               />
             </div>
+            <div className="form-group">
+              <label>Risk Classification</label>
+              <select
+                value={newMotherForm.pregnancyStatus || 'Active'}
+                onChange={(e) => setNewMotherForm((p) => ({ ...p, pregnancyStatus: e.target.value }))}
+              >
+                <option value="Active">Normal / Active</option>
+                <option value="High Risk">High Risk (Requires Monitoring)</option>
+              </select>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Generated Mother Credentials Modal */}
+      {createdMotherCreds && (
+        <Modal
+          title="Mother Account Created"
+          onClose={() => setCreatedMotherCreds(null)}
+          footer={
+            <>
+              <button
+                className="btn-secondary"
+                onClick={() => {
+                  navigator.clipboard?.writeText(createdMotherCreds.tempPassword);
+                  toast.success('Copied', 'Temporary password copied to clipboard.');
+                }}
+              >
+                Copy Password
+              </button>
+              <button className="btn-primary" onClick={() => setCreatedMotherCreds(null)}>
+                Done
+              </button>
+            </>
+          }
+        >
+          <p style={{ marginBottom: '1rem', color: 'var(--text-secondary)' }}>
+            Please share these login credentials with <strong>{createdMotherCreds.name}</strong>. This temporary password is only shown once.
+          </p>
+          <div className="form-group">
+            <label>Email</label>
+            <input value={createdMotherCreds.email || ''} readOnly />
           </div>
           <div className="form-group">
-            <label>Risk Classification</label>
-            <select
-              value={newMotherForm.pregnancyStatus || 'Active'}
-              onChange={(e) => setNewMotherForm((p) => ({ ...p, pregnancyStatus: e.target.value }))}
-            >
-              <option value="Active">Normal / Active</option>
-              <option value="High Risk">High Risk (Requires Monitoring)</option>
-            </select>
+            <label>Temporary Password</label>
+            <input
+              value={createdMotherCreds.tempPassword}
+              readOnly
+              style={{ fontFamily: 'monospace', fontWeight: 700, letterSpacing: '0.05em' }}
+            />
           </div>
         </Modal>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }

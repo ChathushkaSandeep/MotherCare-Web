@@ -37,6 +37,37 @@ public class NotificationController {
         return ResponseEntity.ok(notificationRepository.findByMotherIdOrderByCreatedAtDesc(motherId));
     }
 
+    @GetMapping("/{motherId}")
+    public ResponseEntity<List<Notification>> getByMotherDirect(@PathVariable Integer motherId) {
+        return ResponseEntity.ok(notificationRepository.findByMotherIdOrderByCreatedAtDesc(motherId));
+    }
+
+    @PostMapping("/save")
+    public ResponseEntity<Notification> saveNotification(
+            @RequestParam int motherId,
+            @RequestParam String title,
+            @RequestParam String message,
+            @RequestParam(required = false) String type) {
+        Notification n = new Notification();
+        n.setMotherId(motherId);
+        n.setTitle(title);
+        n.setMessage(message);
+        n.setType(type != null ? type : "General");
+        n.setCreatedAt(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+        n.setIsRead(false);
+        return ResponseEntity.ok(notificationRepository.save(n));
+    }
+
+    @PutMapping("/read/{notificationId}")
+    public ResponseEntity<?> markAsRead(@PathVariable Integer notificationId) {
+        return notificationRepository.findById(notificationId)
+                .map(n -> {
+                    n.setIsRead(true);
+                    return ResponseEntity.ok((Object) notificationRepository.save(n));
+                })
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     @PostMapping
     public ResponseEntity<?> sendNotification(@RequestBody Notification notification) {
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));

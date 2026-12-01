@@ -21,6 +21,9 @@ public class MotherDto {
     private String  midwifeName;
     private String  midwifeArea;
 
+    // Temporary password returned only on creation
+    private String  tempPassword;
+
     public MotherDto() {}
 
     public Integer getMotherId() { return motherId; }
@@ -53,4 +56,6 @@ public class MotherDto {
     public void setMidwifeName(String midwifeName) { this.midwifeName = midwifeName; }
     public String getMidwifeArea() { return midwifeArea; }
     public void setMidwifeArea(String midwifeArea) { this.midwifeArea = midwifeArea; }
+    public String getTempPassword() { return tempPassword; }
+    public void setTempPassword(String tempPassword) { this.tempPassword = tempPassword; }
 }

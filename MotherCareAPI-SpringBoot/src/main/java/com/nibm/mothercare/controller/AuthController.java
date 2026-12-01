@@ -3,6 +3,7 @@ package com.nibm.mothercare.controller;
 import com.nibm.mothercare.dto.LoginRequest;
 import com.nibm.mothercare.dto.LoginResponse;
 import com.nibm.mothercare.service.AuthService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,7 +25,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = authService.login(request);
         if (!response.isSuccess()) {
             if ("Email and password are required".equals(response.getMessage())) {

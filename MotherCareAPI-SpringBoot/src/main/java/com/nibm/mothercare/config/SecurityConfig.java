@@ -1,46 +1,52 @@
 package com.nibm.mothercare.config;
 
+import com.nibm.mothercare.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * Security & CORS configuration.
- *
- * Replaces the PHP headers in every .php file:
- *   header("Access-Control-Allow-Origin: *");
- *   header("Access-Control-Allow-Methods: POST, OPTIONS");
- *   header("Access-Control-Allow-Headers: Content-Type");
- *
- * All /api/** endpoints are open (no Spring Security session / login form).
+ * Security & CORS configuration with stateless JWT authentication and Role-Based Access Control.
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
-    /**
-     * BCryptPasswordEncoder - compatible with PHP's password_hash() / password_verify().
-     * Both PHP and Spring Boot use BCrypt with cost factor 10 by default.
-     */
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final List<String> allowedOrigins;
+
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}") String allowedOriginsCsv) {
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.allowedOrigins = Arrays.stream(allowedOriginsCsv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    /**
-     * Disable Spring Security's default form-login and session management.
-     * All API endpoints are permitted; the app handles its own auth logic.
-     */
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -48,23 +54,48 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth ->
-                auth.anyRequest().permitAll());
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((req, res, authEx) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType("application/json");
+                    res.getWriter().write("{\"success\":false,\"message\":\"Authentication required\"}");
+                })
+                .accessDeniedHandler((req, res, accessEx) -> {
+                    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    res.setContentType("application/json");
+                    res.getWriter().write("{\"success\":false,\"message\":\"Access denied for your role\"}");
+                })
+            )
+            .authorizeHttpRequests(auth -> auth
+                // Public authentication & registration endpoints
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/mothers/register").permitAll()
+                // Public health education reads
+                .requestMatchers(HttpMethod.GET, "/api/articles/**", "/api/exercise-plans/**", "/api/nutrition-guides/**", "/api/nutrition/guide", "/api/exercise/guide").permitAll()
+                // Role-protected endpoints
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/doctor/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers("/api/midwife/**").hasAnyRole("MIDWIFE", "ADMIN")
+                .requestMatchers("/api/mothers/**").hasAnyRole("MOTHER", "DOCTOR", "MIDWIFE", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/notifications/save").authenticated()
+                // CMS & broadcast mutations restricted to Admin/Doctor
+                .requestMatchers(HttpMethod.POST, "/api/articles/**", "/api/exercise-plans/**", "/api/nutrition-guides/**", "/api/notifications/**").hasAnyRole("ADMIN", "DOCTOR")
+                .requestMatchers(HttpMethod.PUT, "/api/articles/**", "/api/exercise-plans/**", "/api/nutrition-guides/**").hasAnyRole("ADMIN", "DOCTOR")
+                .requestMatchers(HttpMethod.DELETE, "/api/articles/**", "/api/exercise-plans/**", "/api/nutrition-guides/**", "/api/notifications/**", "/api/feedback/**").hasRole("ADMIN")
+                // Everything else requires a valid JWT
+                .anyRequest().authenticated()
+            )
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
-    /**
-     * CORS configuration - replaces PHP header("Access-Control-Allow-Origin: *").
-     * Allows the Android app (and any client) to call this API.
-     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("*"));
+        config.setAllowedOriginPatterns(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
-        config.setAllowCredentials(false);
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

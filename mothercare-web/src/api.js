@@ -80,27 +80,45 @@ function saveMockState(state) {
 let backendOnline = null;
 
 async function request(url, options = {}, mockFallback = null) {
+  const isWriteOp = options.method && options.method !== 'GET';
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000); // 2s timeout for snappy response
+    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
+    const token = localStorage.getItem('mc_token');
 
     const res = await fetch(`${BASE}${url}`, {
-      headers: { 'Content-Type': 'application/json', ...options.headers },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
       signal: controller.signal,
       ...options,
     });
     clearTimeout(timeoutId);
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: res.statusText }));
-      throw new Error(err.message || 'Request failed');
+      const errBody = await res.json().catch(() => ({ message: res.statusText }));
+      const httpErr = new Error(errBody.message || 'Request failed');
+      httpErr.isHttpError = true;
+      throw httpErr;
     }
     backendOnline = true;
     return await res.json();
   } catch (err) {
-    // If backend failed or was unreachable, fallback to mock data seamlessly
+    if (err.isHttpError) {
+      backendOnline = true;
+      throw err;
+    }
     backendOnline = false;
+    // For write operations (POST/PUT/DELETE), never silently fall to mock — surface the error
+    if (isWriteOp) {
+      console.error(`[API] Backend write failed for ${url}:`, err.message);
+      throw new Error('Backend unreachable. Please ensure the server is running.');
+    }
+    // Read-only fallback to mock data when backend is down
     if (mockFallback !== null) {
+      console.warn(`[API] Using mock fallback for GET ${url}`);
       return typeof mockFallback === 'function' ? mockFallback() : mockFallback;
     }
     throw err;
@@ -112,41 +130,14 @@ export const api = {
 
   // ─── AUTH ───
   login: async (email, password) => {
-    try {
-      return await request('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-    } catch {
-      // Mock Login Fallback
-      if (email.toLowerCase().includes('admin')) {
-        return {
-          success: true,
-          user: {
-            user_id: 1,
-            name: 'Dr. Nimal Wickramasinghe (Admin)',
-            email: 'admin@mothercare.lk',
-            role: 'admin',
-            phone: '0771234567',
-          },
-        };
-      }
-      if (email.toLowerCase().includes('doctor')) {
-        return {
-          success: true,
-          user: {
-            user_id: 2,
-            doctor_id: 1,
-            name: 'Dr. Nimal Wickramasinghe',
-            email: 'doctor@mothercare.lk',
-            role: 'doctor',
-            phone: '0771234567',
-            specialization: 'Consultant Obstetrician & Gynaecologist',
-          },
-        };
-      }
-      return { success: false, message: 'Invalid credentials. Use admin@mothercare.lk or doctor@mothercare.lk' };
+    const res = await request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    if (res && res.success && res.token) {
+      localStorage.setItem('mc_token', res.token);
     }
+    return res;
   },
 
   // ─── ADMIN STATS & CORE ───
@@ -242,6 +233,31 @@ export const api = {
 
   // Appointments
   getAdminAppointments: async () => request('/admin/appointments', {}, () => loadMockState().appointments),
+  createAppointment: async (a) => request('/admin/appointments', { method: 'POST', body: JSON.stringify(a) }, () => {
+    const db = loadMockState();
+    const mothers = db.mothers.find(m => m.motherId === Number(a.motherId));
+    const doctors = db.doctors.find(d => d.doctorId === Number(a.doctorId));
+    // Convert time "09:30" => "09:30 AM"
+    let appointmentTime = a.appointmentTime || '';
+    if (appointmentTime && !appointmentTime.includes('AM') && !appointmentTime.includes('PM')) {
+      const [hStr, mStr] = appointmentTime.split(':');
+      const h = parseInt(hStr, 10);
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 || 12;
+      appointmentTime = `${String(h12).padStart(2, '0')}:${mStr} ${suffix}`;
+    }
+    const newApp = {
+      appointmentId: Date.now(),
+      ...a,
+      appointmentTime,
+      motherName: mothers ? mothers.name : 'Unknown',
+      doctorName: doctors ? doctors.name : 'Unknown',
+      status: 'Pending',
+    };
+    db.appointments.unshift(newApp);
+    saveMockState(db);
+    return newApp;
+  }),
   updateAdminAppointmentStatus: async (id, status) => request(`/admin/appointments/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }, () => {
     const db = loadMockState();
     db.appointments = db.appointments.map(a => a.appointmentId === id ? { ...a, status } : a);
@@ -276,6 +292,12 @@ export const api = {
   patientDossier: async (motherId) => request(`/doctor/patients/${motherId}/dossier`, {}, () => {
     const db = loadMockState();
     const mother = db.mothers.find(m => m.motherId === Number(motherId)) || db.mothers[0];
+    const customRecords = (db.healthRecordsByMother && db.healthRecordsByMother[mother.motherId]) || [];
+    const defaultRecords = [
+      { recordDate: '2026-10-24', weight: '68.5', bloodPressure: '120/80', bloodSugar: '92 mg/dL', waterIntake: '2.8L', notes: 'Normal vitals, fetal heart rate 142 bpm' },
+      { recordDate: '2026-10-10', weight: '66.8', bloodPressure: '118/78', bloodSugar: '89 mg/dL', waterIntake: '2.5L', notes: 'Routine check, prescribed Iron supplement' },
+      { recordDate: '2026-09-25', weight: '65.2', bloodPressure: '115/75', bloodSugar: '90 mg/dL', waterIntake: '2.4L', notes: 'Mild nausea subsided, fetal movement active' },
+    ];
     return {
       mother,
       pregnancy: {
@@ -286,11 +308,7 @@ export const api = {
         currentWeek: mother.currentWeek || 28,
         status: mother.pregnancyStatus || 'Active',
       },
-      healthRecords: [
-        { recordDate: '2026-10-24', weight: '68.5', bloodPressure: '120/80', bloodSugar: '92 mg/dL', waterIntake: '2.8L', notes: 'Normal vitals, fetal heart rate 142 bpm' },
-        { recordDate: '2026-10-10', weight: '66.8', bloodPressure: '118/78', bloodSugar: '89 mg/dL', waterIntake: '2.5L', notes: 'Routine check, prescribed Iron supplement' },
-        { recordDate: '2026-09-25', weight: '65.2', bloodPressure: '115/75', bloodSugar: '90 mg/dL', waterIntake: '2.4L', notes: 'Mild nausea subsided, fetal movement active' },
-      ],
+      healthRecords: [...customRecords, ...defaultRecords],
       babyGrowths: [
         { week: 26, weight: '900', length: '35.6', notes: 'Crown-to-heel measurement on track, strong movement' },
         { week: 20, weight: '300', length: '25.6', notes: 'Anomaly scan confirmed normal spine and cardiac anatomy' },
@@ -321,6 +339,8 @@ export const api = {
 
   createDiagnosis: async (d) => request('/doctor/diagnoses', { method: 'POST', body: JSON.stringify(d) }, () => ({ success: true })),
   getDiagnosis: async (appointmentId) => request(`/doctor/diagnoses/${appointmentId}`, {}, () => null),
+  addVaccination: async (v) => request('/doctor/vaccinations', { method: 'POST', body: JSON.stringify(v) }, () => ({ success: true, ...v })),
+  addBabyGrowth: async (g) => request('/doctor/baby-growth', { method: 'POST', body: JSON.stringify(g) }, () => ({ success: true, ...g })),
   getDoctorReports: async (motherId, doctorId) => request(`/doctor/reports?motherId=${motherId || ''}&doctorId=${doctorId || ''}`, {}, () => []),
   saveMedicalReport: async (r) => request('/doctor/reports', { method: 'POST', body: JSON.stringify(r) }, () => ({ success: true })),
   deleteMedicalReport: async (id) => request(`/doctor/reports/${id}`, { method: 'DELETE' }, () => ({ success: true })),
@@ -418,6 +438,19 @@ export const api = {
     db.notifications = db.notifications.filter(n => n.id !== id);
     saveMockState(db);
     return { success: true };
+  }),
+
+  addHealthRecord: async (motherId, record) => request(`/admin/mothers/${motherId}/health-records`, { method: 'POST', body: JSON.stringify(record) }, () => {
+    const db = loadMockState();
+    if (!db.healthRecordsByMother) db.healthRecordsByMother = {};
+    if (!db.healthRecordsByMother[motherId]) db.healthRecordsByMother[motherId] = [];
+    const newRec = {
+      recordDate: new Date().toISOString().slice(0, 10),
+      ...record,
+    };
+    db.healthRecordsByMother[motherId].unshift(newRec);
+    saveMockState(db);
+    return { success: true, record: newRec };
   }),
 
   getFeedback: async () => request('/feedback', {}, () => loadMockState().feedback),

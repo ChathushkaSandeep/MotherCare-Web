@@ -11,7 +11,7 @@ public class Reminder {
     @Column(name = "reminder_id")
     private Integer reminderId;
 
-    @Column(name = "prescription_id", nullable = false)
+    @Column(name = "prescription_id", nullable = true)
     private Integer prescriptionId;
 
     @Column(name = "mother_id", nullable = false)

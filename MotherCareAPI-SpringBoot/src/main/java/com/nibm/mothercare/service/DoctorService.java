@@ -139,7 +139,20 @@ public class DoctorService {
         Appointment app = appointmentRepository.findById(appointmentId)
                 .orElseThrow(() -> new RuntimeException("Appointment not found: " + appointmentId));
         app.setStatus(status);
-        return appointmentRepository.save(app);
+        Appointment saved = appointmentRepository.save(app);
+
+        String doctorName = doctorRepository.findById(saved.getDoctorId())
+                .map(Doctor::getName)
+                .orElse("your doctor");
+        createNotificationForMother(
+                saved.getMotherId(),
+                "Appointment " + status,
+                "Your appointment with " + doctorName + " on "
+                        + saved.getAppointmentDate() + " at " + saved.getAppointmentTime()
+                        + " is now " + status + ".",
+                "APPOINTMENT"
+        );
+        return saved;
     }
 
     public List<MotherDto> getDoctorPatients(Integer doctorId) {
@@ -292,7 +305,8 @@ public class DoctorService {
         diagnosis = diagnosisRepository.save(diagnosis);
 
         // Mark appointment as Completed
-        appointmentRepository.findById(req.getAppointmentId()).ifPresent(a -> {
+        Optional<Appointment> apptOpt = appointmentRepository.findById(req.getAppointmentId());
+        apptOpt.ifPresent(a -> {
             a.setStatus("Completed");
             appointmentRepository.save(a);
         });
@@ -313,6 +327,18 @@ public class DoctorService {
                     savedRx.add(prescriptionRepository.save(rx));
                 }
             }
+        }
+
+        if (!savedRx.isEmpty() && apptOpt.isPresent()) {
+            String medsSummary = savedRx.stream()
+                    .map(Prescription::getMedicineName)
+                    .collect(Collectors.joining(", "));
+            createNotificationForMother(
+                    apptOpt.get().getMotherId(),
+                    "New Daily Medication Prescribed",
+                    "Your doctor prescribed: " + medsSummary + ". Please check your Medication schedule.",
+                    "MEDICATION"
+            );
         }
 
         return new PatientDossierDto.DiagnosisDetail(diagnosis, savedRx);
@@ -366,7 +392,29 @@ public class DoctorService {
 
     @Transactional
     public Vaccination addVaccination(Vaccination vaccination) {
-        return vaccinationRepository.save(vaccination);
+        Vaccination saved = vaccinationRepository.save(vaccination);
+        String dueDate = (saved.getNextDate() != null && !saved.getNextDate().isEmpty())
+                ? saved.getNextDate()
+                : saved.getVaccinationDate();
+        createNotificationForMother(
+                saved.getMotherId(),
+                "Vaccination Scheduled",
+                "Vaccination: " + saved.getVaccineName() + " (" + saved.getStatus() + ") - Date: " + dueDate,
+                "VACCINATION"
+        );
+        return saved;
+    }
+
+    private void createNotificationForMother(Integer motherId, String title, String message, String type) {
+        if (motherId == null || motherId <= 0) return;
+        Notification n = new Notification();
+        n.setMotherId(motherId);
+        n.setTitle(title);
+        n.setMessage(message);
+        n.setType(type);
+        n.setCreatedAt(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+        n.setIsRead(false);
+        notificationRepository.save(n);
     }
 
     // ─── Healthcare Notifications ─────────────────────────────────────────

@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/doctor")
-@CrossOrigin(origins = "*")
 public class DoctorController {
 
     private final DoctorService doctorService;

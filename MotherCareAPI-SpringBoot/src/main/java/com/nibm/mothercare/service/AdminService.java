@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -68,6 +69,17 @@ public class AdminService {
         return dto;
     }
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String TEMP_PASS_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$";
+
+    private String generateSecureTempPassword() {
+        StringBuilder sb = new StringBuilder(14);
+        for (int i = 0; i < 14; i++) {
+            sb.append(TEMP_PASS_CHARS.charAt(SECURE_RANDOM.nextInt(TEMP_PASS_CHARS.length())));
+        }
+        return sb.toString();
+    }
+
     // ─── Doctors ──────────────────────────────────────────────────────────
 
     public List<Doctor> getAllDoctors() {
@@ -76,21 +88,30 @@ public class AdminService {
 
     @Transactional
     public Doctor createDoctor(Doctor doctor) {
+        if (doctor.getEmail() == null || doctor.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("Doctor email is required");
+        }
+        String email = doctor.getEmail().trim().toLowerCase();
+        if (userRepository.findByEmail(email).isPresent() || doctorRepository.findByEmail(email).isPresent()) {
+            throw new IllegalArgumentException("Email already registered: " + email);
+        }
+
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-        String plainPassword = (doctor.getPassword() != null && !doctor.getPassword().isEmpty()) 
-                ? doctor.getPassword() : "doctor123";
+        String plainPassword = (doctor.getPassword() != null && !doctor.getPassword().trim().isEmpty())
+                ? doctor.getPassword() : generateSecureTempPassword();
         String encodedPassword = passwordEncoder.encode(plainPassword);
 
         // Create user entity
         User user = new User();
         user.setName(doctor.getName());
-        user.setEmail(doctor.getEmail());
+        user.setEmail(email);
         user.setPassword(encodedPassword);
         user.setPhone(doctor.getPhone());
         user.setRole("doctor");
         user.setCreatedAt(now);
         user = userRepository.save(user);
 
+        doctor.setEmail(email);
         doctor.setUser(user);
         doctor.setPassword(encodedPassword);
         return doctorRepository.save(doctor);
@@ -143,14 +164,22 @@ public class AdminService {
 
     @Transactional
     public Midwife createMidwife(Midwife midwife) {
+        if (midwife.getEmail() == null || midwife.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("Midwife email is required");
+        }
+        String email = midwife.getEmail().trim().toLowerCase();
+        if (userRepository.findByEmail(email).isPresent() || midwifeRepository.findByEmail(email).isPresent()) {
+            throw new IllegalArgumentException("Email already registered: " + email);
+        }
+
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-        String plainPassword = (midwife.getPassword() != null && !midwife.getPassword().isEmpty())
-                ? midwife.getPassword() : "midwife123";
+        String plainPassword = (midwife.getPassword() != null && !midwife.getPassword().trim().isEmpty())
+                ? midwife.getPassword() : generateSecureTempPassword();
         String encodedPassword = passwordEncoder.encode(plainPassword);
 
         User user = new User();
         user.setName(midwife.getName());
-        user.setEmail(midwife.getEmail());
+        user.setEmail(email);
         user.setPassword(encodedPassword);
         user.setPhone(midwife.getPhone());
         user.setAddress(midwife.getArea());
@@ -158,6 +187,7 @@ public class AdminService {
         user.setCreatedAt(now);
         user = userRepository.save(user);
 
+        midwife.setEmail(email);
         midwife.setUser(user);
         midwife.setPassword(encodedPassword);
         return midwifeRepository.save(midwife);
@@ -245,13 +275,21 @@ public class AdminService {
 
     @Transactional
     public MotherDto createMother(MotherDto req) {
+        if (req.getEmail() == null || req.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("Mother email is required");
+        }
+        String email = req.getEmail().trim().toLowerCase();
+        if (userRepository.findByEmail(email).isPresent() || motherRepository.findByEmail(email).isPresent()) {
+            throw new IllegalArgumentException("Email already registered: " + email);
+        }
+
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-        String plainPassword = "mother123";
+        String plainPassword = generateSecureTempPassword();
         String encodedPassword = passwordEncoder.encode(plainPassword);
 
         User user = new User();
         user.setName(req.getName());
-        user.setEmail(req.getEmail());
+        user.setEmail(email);
         user.setPassword(encodedPassword);
         user.setPhone(req.getPhone());
         user.setAddress(req.getAddress());
@@ -262,7 +300,7 @@ public class AdminService {
 
         PregnantMother mother = new PregnantMother();
         mother.setName(req.getName());
-        mother.setEmail(req.getEmail());
+        mother.setEmail(email);
         mother.setPassword(encodedPassword);
         mother.setPhone(req.getPhone());
         mother.setAddress(req.getAddress());
@@ -292,6 +330,7 @@ public class AdminService {
 
         req.setMotherId(mother.getMotherId());
         req.setRegisteredAt(now);
+        req.setTempPassword(plainPassword);
         return req;
     }
 
