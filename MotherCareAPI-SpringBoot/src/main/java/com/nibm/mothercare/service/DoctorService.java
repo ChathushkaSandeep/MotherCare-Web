@@ -32,6 +32,7 @@ public class DoctorService {
     private final NotificationRepository notificationRepository;
     private final MotherAssignmentRepository assignmentRepository;
     private final MidwifeRepository midwifeRepository;
+    private final SymptomReportRepository symptomReportRepository;
 
     public DoctorService(DoctorRepository doctorRepository,
                          AppointmentRepository appointmentRepository,
@@ -45,7 +46,8 @@ public class DoctorService {
                          VaccinationRepository vaccinationRepository,
                          NotificationRepository notificationRepository,
                          MotherAssignmentRepository assignmentRepository,
-                         MidwifeRepository midwifeRepository) {
+                         MidwifeRepository midwifeRepository,
+                         SymptomReportRepository symptomReportRepository) {
         this.doctorRepository = doctorRepository;
         this.appointmentRepository = appointmentRepository;
         this.motherRepository = motherRepository;
@@ -59,6 +61,7 @@ public class DoctorService {
         this.notificationRepository = notificationRepository;
         this.assignmentRepository = assignmentRepository;
         this.midwifeRepository = midwifeRepository;
+        this.symptomReportRepository = symptomReportRepository;
     }
 
     public DoctorStatsDto getDoctorStats(Integer doctorId) {
@@ -244,7 +247,10 @@ public class DoctorService {
         dossier.setMother(motherDto);
 
         // Medical Reports
-        dossier.setMedicalReports(medicalReportRepository.findByMotherIdOrderByUploadDateDesc(motherId));
+        dossier.setMedicalReports(medicalReportRepository.findByMotherIdOrderByUploadDateDescReportIdDesc(motherId));
+
+        // Symptom Reports
+        dossier.setSymptomReports(symptomReportRepository.findByMotherIdOrderByReportedDateDescSymptomIdDesc(motherId));
 
         // Vaccinations
         dossier.setVaccinations(vaccinationRepository.findByMotherIdOrderByVaccinationDateDesc(motherId));

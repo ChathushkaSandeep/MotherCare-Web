@@ -6,6 +6,7 @@ import com.nibm.mothercare.entity.Doctor;
 import com.nibm.mothercare.entity.PregnantMother;
 import com.nibm.mothercare.entity.User;
 import com.nibm.mothercare.repository.DoctorRepository;
+import com.nibm.mothercare.repository.PasswordResetTokenRepository;
 import com.nibm.mothercare.repository.PregnantMotherRepository;
 import com.nibm.mothercare.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,10 +47,14 @@ class SecurityAndAuthIntegrationTest {
     private PregnantMotherRepository motherRepository;
 
     @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setup() {
+        passwordResetTokenRepository.deleteAll();
         doctorRepository.deleteAll();
         motherRepository.deleteAll();
         userRepository.deleteAll();
@@ -190,5 +195,71 @@ class SecurityAndAuthIntegrationTest {
         PregnantMother saved = motherRepository.findByEmail("kasuni@test.lk").orElseThrow();
         assertThat(saved.getPassword()).startsWith("$2");
         assertThat(passwordEncoder.matches("Secret123!", saved.getPassword())).isTrue();
+    }
+
+    @Test
+    void forgotAndResetPasswordFlowWorksEndToEnd() throws Exception {
+        // Register a mother
+        String regBody = "{\"name\":\"Nethmi Silva\",\"email\":\"nethmi@test.lk\",\"password\":\"OldPass123!\",\"phone\":\"0779988776\",\"address\":\"Galle\"}";
+        mockMvc.perform(post("/api/mothers/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(regBody))
+                .andExpect(status().isOk());
+
+        // 1. Mismatched phone number must be rejected
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"phone\":\"0710000000\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // 2. Valid email + phone (+94 equivalence) issues a 6-digit verification code
+        MvcResult forgotRes = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"phone\":\"+94779988776\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.verificationCode").isNotEmpty())
+                .andReturn();
+
+        String otp = objectMapper.readTree(forgotRes.getResponse().getContentAsString())
+                .get("verificationCode").asText();
+        assertThat(otp).matches("\\d{6}");
+
+        // 3. Wrong OTP fails
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"otp\":\"000000\",\"newPassword\":\"NewPass456!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // 4. Correct OTP resets password in both User and PregnantMother
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"otp\":\"" + otp + "\",\"newPassword\":\"NewPass456!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        // 5. Reusing same OTP is rejected
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"otp\":\"" + otp + "\",\"newPassword\":\"Another789!\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 6. Old password fails, new password succeeds
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"password\":\"OldPass123!\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nethmi@test.lk\",\"password\":\"NewPass456!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.token").isNotEmpty());
+
+        PregnantMother updatedMother = motherRepository.findByEmail("nethmi@test.lk").orElseThrow();
+        assertThat(passwordEncoder.matches("NewPass456!", updatedMother.getPassword())).isTrue();
     }
 }

@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface HealthRecordRepository extends JpaRepository<HealthRecord, Integer> {
     List<HealthRecord> findByPregnancyIdOrderByRecordDateDesc(Integer pregnancyId);
+    List<HealthRecord> findByPregnancyIdOrderByRecordDateDescHealthIdDesc(Integer pregnancyId);
 }

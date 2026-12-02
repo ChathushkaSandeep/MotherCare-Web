@@ -11,7 +11,7 @@ import com.nibm.mothercare.SessionManager;
 public class RetrofitClient {
 
     private static final String EMULATOR_URL = "http://10.0.2.2:8080/";
-    private static final String DEVICE_URL = "http://10.47.127.108:8080/";
+    private static final String BASE_URL = "http://10.47.127.186:8080/";
 
 
     private static Retrofit retrofit;
@@ -30,7 +30,7 @@ public class RetrofitClient {
 
     public static String getBaseUrl() {
         // Use emulator URL when running on an Android emulator, otherwise use the device URL.
-        return isEmulator() ? EMULATOR_URL : DEVICE_URL;
+        return isEmulator() ? EMULATOR_URL : BASE_URL;
     }
 
     public static Retrofit getRetrofitInstance() {

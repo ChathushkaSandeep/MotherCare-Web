@@ -26,6 +26,21 @@ public class MedicalReport {
     @Column(name = "upload_date")
     private String uploadDate;
 
+    @Column(name = "description", length = 1000)
+    private String description;
+
+    @Column(name = "file_type")
+    private String fileType;
+
+    @Column(name = "file_size")
+    private Long fileSize;
+
+    @Column(name = "original_file_name")
+    private String originalFileName;
+
+    @Column(name = "uploaded_by")
+    private String uploadedBy;
+
     public Integer getReportId() {
         return reportId;
     }
@@ -50,6 +65,26 @@ public class MedicalReport {
         return uploadDate;
     }
 
+    public String getDescription() {
+        return description;
+    }
+
+    public String getFileType() {
+        return fileType;
+    }
+
+    public Long getFileSize() {
+        return fileSize;
+    }
+
+    public String getOriginalFileName() {
+        return originalFileName;
+    }
+
+    public String getUploadedBy() {
+        return uploadedBy;
+    }
+
     public void setDoctorId(Integer doctorId) {
         this.doctorId = doctorId;
     }
@@ -68,5 +103,25 @@ public class MedicalReport {
 
     public void setUploadDate(String uploadDate) {
         this.uploadDate = uploadDate;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public void setFileType(String fileType) {
+        this.fileType = fileType;
+    }
+
+    public void setFileSize(Long fileSize) {
+        this.fileSize = fileSize;
+    }
+
+    public void setOriginalFileName(String originalFileName) {
+        this.originalFileName = originalFileName;
+    }
+
+    public void setUploadedBy(String uploadedBy) {
+        this.uploadedBy = uploadedBy;
     }
 }

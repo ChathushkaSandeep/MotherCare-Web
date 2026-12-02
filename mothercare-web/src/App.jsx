@@ -2067,6 +2067,57 @@ function PatientDossier({ motherId, onBack }) {
         </div>
       </div>
 
+      {/* Submitted Pregnancy Symptom Reports */}
+      <div className="card-modern" style={{ marginBottom: '1.5rem' }}>
+        <div className="card-modern-header">
+          <h2><AlertTriangle size={18} color="var(--rose-500)" /> Reported Pregnancy Symptoms</h2>
+        </div>
+        <div className="table-responsive">
+          <table className="modern-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Symptom</th>
+                <th>Severity</th>
+                <th>Description</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(d.symptomReports || []).length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', color: 'var(--slate-400)', padding: '1.5rem' }}>
+                    No pregnancy symptoms reported by this mother yet.
+                  </td>
+                </tr>
+              ) : (
+                (d.symptomReports || []).map((s, i) => (
+                  <tr key={s.symptomId || i}>
+                    <td>{s.reportedDate}</td>
+                    <td><strong>{s.symptomName}</strong></td>
+                    <td>
+                      <span
+                        className={`badge-pill ${
+                          s.severity === 'Severe'
+                            ? 'high-risk'
+                            : s.severity === 'Moderate'
+                            ? 'pending'
+                            : 'completed'
+                        }`}
+                      >
+                        {s.severity}
+                      </span>
+                    </td>
+                    <td style={{ maxWidth: 320 }}>{s.description || '—'}</td>
+                    <td><StatusBadge status={s.status || 'Submitted'} /></td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* Add Vaccination Modal */}
       {vaccineModal && (
         <Modal

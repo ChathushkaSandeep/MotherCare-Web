@@ -9,4 +9,6 @@ import java.util.List;
 @Repository
 public interface HomeVisitRepository extends JpaRepository<HomeVisit, Integer> {
     List<HomeVisit> findByAssignmentIdOrderByVisitDateDesc(Integer assignmentId);
+    List<HomeVisit> findByAssignmentIdOrderByVisitDateDescVisitIdDesc(Integer assignmentId);
+    List<HomeVisit> findByAssignmentIdInOrderByVisitDateDescVisitIdDesc(List<Integer> assignmentIds);
 }

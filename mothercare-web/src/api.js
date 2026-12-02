@@ -140,6 +140,20 @@ export const api = {
     return res;
   },
 
+  forgotPassword: async (email, phone) => {
+    return request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, phone }),
+    });
+  },
+
+  resetPassword: async (email, otp, newPassword) => {
+    return request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp, newPassword }),
+    });
+  },
+
   // ─── ADMIN STATS & CORE ───
   adminStats: async () => {
     return request('/admin/stats', {}, () => {

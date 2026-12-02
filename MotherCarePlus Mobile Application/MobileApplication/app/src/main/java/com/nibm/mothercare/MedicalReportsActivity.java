@@ -1,21 +1,48 @@
 package com.nibm.mothercare;
 
+import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.AppCompatButton;
 import androidx.cardview.widget.CardView;
+import androidx.core.content.FileProvider;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.List;
+import java.util.Locale;
 
+import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -25,18 +52,22 @@ public class MedicalReportsActivity extends AppCompatActivity {
     private static final String TAG = "MEDICAL_REPORTS";
 
     private ImageView btnBack;
+    private AppCompatButton btnUploadReport;
+    private ProgressBar progressReports;
     private LinearLayout reportsContainer;
 
     private int motherId;
 
-    // Physical Phone - PC Wi-Fi IP Address
-    private static final String PDF_BASE_URL =
-            "http://10.47.127.186:8080/uploads/medical-reports/";
+    private final ActivityResultLauncher<Intent> uploadLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    loadReports();
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         setContentView(R.layout.activity_medical_reports);
 
         if (getSupportActionBar() != null) {
@@ -44,373 +75,589 @@ public class MedicalReportsActivity extends AppCompatActivity {
         }
 
         btnBack = findViewById(R.id.btnBack);
+        btnUploadReport = findViewById(R.id.btnUploadReport);
+        progressReports = findViewById(R.id.progressReports);
         reportsContainer = findViewById(R.id.reportsContainer);
 
         btnBack.setOnClickListener(v -> finish());
 
-        // Get Mother ID
         motherId = getIntent().getIntExtra("mother_id", -1);
-
         if (motherId <= 0) {
             motherId = getIntent().getIntExtra("motherId", -1);
         }
-
         if (motherId <= 0) {
             motherId = SessionManager.getMotherId();
         }
 
-        Log.d(TAG, "================================");
-        Log.d(TAG, "Medical Reports Activity Started");
-        Log.d(TAG, "Mother ID: " + motherId);
-        Log.d(TAG, "================================");
-
         if (motherId <= 0) {
-
-            showMessage("Mother ID not found. Please login again.");
-
-            Toast.makeText(
-                    this,
-                    "Invalid Mother ID",
-                    Toast.LENGTH_LONG
-            ).show();
-
+            btnUploadReport.setEnabled(false);
+            showMessage("Mother session not found. Please login again.");
+            Toast.makeText(this, "Invalid Mother ID", Toast.LENGTH_LONG).show();
             return;
         }
 
-        Toast.makeText(
-                this,
-                "Logged Mother ID: " + motherId,
-                Toast.LENGTH_LONG
-        ).show();
+        btnUploadReport.setOnClickListener(v -> {
+            Intent intent = new Intent(MedicalReportsActivity.this, UploadMedicalReportActivity.class);
+            intent.putExtra("mother_id", motherId);
+            uploadLauncher.launch(intent);
+        });
 
         loadReports();
-
     }
 
-    // ================= LOAD MEDICAL REPORTS =================
-
     private void loadReports() {
-
         reportsContainer.removeAllViews();
+        progressReports.setVisibility(View.VISIBLE);
 
-        showMessage("Loading medical reports...");
+        RetrofitClient.getApiService()
+                .getMedicalReports(motherId)
+                .enqueue(new Callback<List<MedicalReport>>() {
+                    @Override
+                    public void onResponse(Call<List<MedicalReport>> call, Response<List<MedicalReport>> response) {
+                        if (isFinishing() || isDestroyed()) return;
+                        progressReports.setVisibility(View.GONE);
+                        reportsContainer.removeAllViews();
 
-        Log.d(TAG, "Sending API request...");
-        Log.d(TAG, "Request Mother ID: " + motherId);
-
-        Call<List<MedicalReport>> call =
-                RetrofitClient.getApiService()
-                        .getMedicalReports(motherId);
-
-        Log.d(TAG, "Request URL: " + call.request().url());
-
-        call.enqueue(new Callback<List<MedicalReport>>() {
-
-            @Override
-            public void onResponse(
-                    Call<List<MedicalReport>> call,
-                    Response<List<MedicalReport>> response) {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                Log.d(TAG, "Response Code: " + response.code());
-                Log.d(TAG, "Response Successful: " + response.isSuccessful());
-
-                reportsContainer.removeAllViews();
-
-                if (response.isSuccessful()) {
-
-                    List<MedicalReport> reports = response.body();
-
-                    if (reports == null) {
-
-                        Log.e(TAG, "Response body is NULL");
-
-                        showMessage("Unable to read medical reports.");
-
-                        return;
-                    }
-
-                    Log.d(TAG, "Reports Count: " + reports.size());
-
-                    if (reports.isEmpty()) {
-
-                        Log.d(TAG, "No reports found for Mother ID: " + motherId);
-
-                        showMessage("No medical reports yet.");
-
-                        return;
-                    }
-
-                    int displayedCount = 0;
-
-                    for (MedicalReport report : reports) {
-
-                        if (report != null) {
-
-                            Log.d(TAG,
-                                    "Report ID: " + report.getReportId()
-                                            + " | Mother ID: " + report.getMotherId()
-                                            + " | Title: " + report.getReportTitle()
-                                            + " | File: " + report.getReportFile()
-                            );
-
-                            addReportCard(report);
-
-                            displayedCount++;
+                        if (response.isSuccessful() && response.body() != null) {
+                            List<MedicalReport> reports = response.body();
+                            if (reports.isEmpty()) {
+                                showMessage("No medical reports uploaded yet.\nTap \"+ Upload Medical Report\" above to add your scans or lab reports.");
+                                return;
+                            }
+                            for (MedicalReport report : reports) {
+                                if (report != null) {
+                                    addReportCard(report);
+                                }
+                            }
+                        } else {
+                            showMessage("Unable to load medical reports (HTTP " + response.code() + ").");
                         }
                     }
 
-                    Log.d(TAG, "Displayed Reports: " + displayedCount);
-
-                    if (displayedCount == 0) {
-
-                        showMessage("No medical reports available.");
+                    @Override
+                    public void onFailure(Call<List<MedicalReport>> call, Throwable t) {
+                        if (isFinishing() || isDestroyed()) return;
+                        progressReports.setVisibility(View.GONE);
+                        reportsContainer.removeAllViews();
+                        showMessage("Unable to connect to server. Please check your internet connection.");
+                        ConnectionErrorDialog.show(MedicalReportsActivity.this, t.getMessage(), () -> loadReports());
                     }
-
-                } else {
-
-                    Log.e(TAG,
-                            "API Error Code: " + response.code()
-                                    + " | Message: " + response.message()
-                    );
-
-                    showMessage(
-                            "Unable to load medical reports.\n"
-                                    + "Error code: " + response.code()
-                    );
-                }
-            }
-
-            @Override
-            public void onFailure(
-                    Call<List<MedicalReport>> call,
-                    Throwable t) {
-
-                if (isFinishing() || isDestroyed()) {
-                    return;
-                }
-
-                Log.e(TAG, "API Request Failed", t);
-
-                reportsContainer.removeAllViews();
-
-                showMessage(
-                        "Unable to connect to server.\n"
-                                + "Please check your internet connection."
-                );
-
-                Toast.makeText(
-                        MedicalReportsActivity.this,
-                        "Error: " + t.getMessage(),
-                        Toast.LENGTH_LONG
-                ).show();
-            }
-        });
+                });
     }
 
-    // ================= SHOW MESSAGE =================
-
     private void showMessage(String message) {
-
         reportsContainer.removeAllViews();
-
         TextView textView = new TextView(this);
-
         textView.setText(message);
         textView.setTextSize(14);
         textView.setTextColor(0xFF756A7D);
         textView.setGravity(Gravity.CENTER);
         textView.setPadding(32, 48, 32, 48);
-
         reportsContainer.addView(textView);
     }
 
-    // ================= CREATE REPORT CARD =================
-
     private void addReportCard(MedicalReport report) {
-
         CardView card = new CardView(this);
-
-        LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.setMargins(0, 0, 0, 24);
-
         card.setLayoutParams(cardParams);
         card.setCardElevation(4);
-        card.setRadius(24);
+        card.setRadius(22);
         card.setCardBackgroundColor(0xFFFFFFFF);
 
         LinearLayout layout = new LinearLayout(this);
-
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(32, 28, 32, 28);
+        layout.setPadding(32, 26, 32, 26);
 
-        // HEADER
-
+        // Header: Title + Type Badge
         LinearLayout header = new LinearLayout(this);
-
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        // Report Title
-
         TextView txtTitle = new TextView(this);
-
-        LinearLayout.LayoutParams titleParams =
-                new LinearLayout.LayoutParams(
-                        0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        1.0f
-                );
-
-        txtTitle.setLayoutParams(titleParams);
-
-        String title = report.getReportTitle();
-
-        if (title == null || title.trim().isEmpty()) {
-            title = "Medical Report";
-        }
-
+        txtTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+        String title = (report.getReportTitle() != null && !report.getReportTitle().trim().isEmpty())
+                ? report.getReportTitle().trim() : "Medical Report";
         txtTitle.setText(title);
         txtTitle.setTextColor(0xFF3D3045);
         txtTitle.setTextSize(15);
-
-        txtTitle.setTypeface(
-                null,
-                android.graphics.Typeface.BOLD
-        );
-
+        txtTitle.setTypeface(null, Typeface.BOLD);
         header.addView(txtTitle);
 
-        // View PDF Button
-
-        TextView txtView = new TextView(this);
-
-        txtView.setText("View PDF");
-        txtView.setTextColor(0xFF985AB5);
-        txtView.setTextSize(12);
-
-        txtView.setTypeface(
-                null,
-                android.graphics.Typeface.BOLD
-        );
-
-        txtView.setPadding(20, 12, 20, 12);
-
-        txtView.setBackgroundResource(
-                R.drawable.quick_action_background
-        );
-
-        txtView.setClickable(true);
-        txtView.setFocusable(true);
-
-        header.addView(txtView);
-
-        txtView.setOnClickListener(v -> openPdf(report));
+        String typeLabel = resolveFileTypeLabel(report);
+        TextView txtTypeBadge = new TextView(this);
+        txtTypeBadge.setText(typeLabel);
+        txtTypeBadge.setTextColor(0xFF6B2C91);
+        txtTypeBadge.setTextSize(11);
+        txtTypeBadge.setTypeface(null, Typeface.BOLD);
+        txtTypeBadge.setPadding(18, 8, 18, 8);
+        txtTypeBadge.setBackgroundResource(R.drawable.quick_action_background);
+        header.addView(txtTypeBadge);
 
         layout.addView(header);
 
-        // REPORT DETAILS
-
-        TextView txtDate = new TextView(this);
-
-        String uploadDate = report.getUploadDate();
-
-        if (uploadDate == null || uploadDate.trim().isEmpty()) {
-            uploadDate = "Date not available";
+        // Uploader / Date / Size meta
+        String uploader = "MOTHER".equalsIgnoreCase(report.getUploadedBy()) ? "Uploaded by You" : "Clinic / Doctor Report";
+        String uploadDate = (report.getUploadDate() != null && !report.getUploadDate().trim().isEmpty())
+                ? report.getUploadDate() : "Date unavailable";
+        String meta = uploader + " • " + uploadDate;
+        if (report.getFileSize() != null && report.getFileSize() > 0) {
+            meta += " • " + formatSize(report.getFileSize());
         }
 
-        String fileName = report.getReportFile();
+        TextView txtMeta = new TextView(this);
+        txtMeta.setText(meta);
+        txtMeta.setTextColor(0xFF985AB5);
+        txtMeta.setTextSize(12);
+        txtMeta.setTypeface(null, Typeface.BOLD);
+        txtMeta.setPadding(0, 8, 0, 0);
+        layout.addView(txtMeta);
 
-        if (fileName == null || fileName.trim().isEmpty()) {
-            fileName = "File not available";
+        // Description (if provided)
+        if (report.getDescription() != null && !report.getDescription().trim().isEmpty()) {
+            TextView txtDesc = new TextView(this);
+            txtDesc.setText(report.getDescription().trim());
+            txtDesc.setTextColor(0xFF5A4E63);
+            txtDesc.setTextSize(13);
+            txtDesc.setPadding(0, 8, 0, 0);
+            layout.addView(txtDesc);
         }
 
-        txtDate.setText(
-                "Uploaded: " + uploadDate
-                        + "\nFile: " + fileName
-        );
+        // File name
+        String displayFile = (report.getOriginalFileName() != null && !report.getOriginalFileName().trim().isEmpty())
+                ? report.getOriginalFileName()
+                : report.getReportFile();
+        if (displayFile != null && !displayFile.trim().isEmpty()) {
+            TextView txtFile = new TextView(this);
+            txtFile.setText("File: " + displayFile);
+            txtFile.setTextColor(0xFF756A7D);
+            txtFile.setTextSize(11);
+            txtFile.setPadding(0, 6, 0, 0);
+            layout.addView(txtFile);
+        }
 
-        txtDate.setTextColor(0xFF756A7D);
-        txtDate.setTextSize(12);
-        txtDate.setPadding(0, 12, 0, 0);
+        // Action Buttons Row: View | Download | (Delete if mother-uploaded)
+        LinearLayout actionsRow = new LinearLayout(this);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setPadding(0, 18, 0, 0);
+        actionsRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        layout.addView(txtDate);
+        TextView btnView = new TextView(this);
+        LinearLayout.LayoutParams viewParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+        viewParams.setMargins(0, 0, 10, 0);
+        btnView.setLayoutParams(viewParams);
+        btnView.setText("View");
+        btnView.setGravity(Gravity.CENTER);
+        btnView.setTextColor(0xFFFFFFFF);
+        btnView.setTextSize(13);
+        btnView.setTypeface(null, Typeface.BOLD);
+        btnView.setPadding(16, 20, 16, 20);
+        btnView.setBackgroundResource(R.drawable.btn_primary_purple);
+        btnView.setOnClickListener(v -> viewReport(report));
+        actionsRow.addView(btnView);
 
-        // Whole Card Click
+        TextView btnDownload = new TextView(this);
+        LinearLayout.LayoutParams dlParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+        dlParams.setMargins(0, 0, "MOTHER".equalsIgnoreCase(report.getUploadedBy()) ? 10 : 0, 0);
+        btnDownload.setLayoutParams(dlParams);
+        btnDownload.setText("Download");
+        btnDownload.setGravity(Gravity.CENTER);
+        btnDownload.setTextColor(0xFF6B2C91);
+        btnDownload.setTextSize(13);
+        btnDownload.setTypeface(null, Typeface.BOLD);
+        btnDownload.setPadding(16, 20, 16, 20);
+        btnDownload.setBackgroundResource(R.drawable.quick_action_background);
+        btnDownload.setOnClickListener(v -> downloadReport(report));
+        actionsRow.addView(btnDownload);
 
-        card.setOnClickListener(v -> openPdf(report));
+        if ("MOTHER".equalsIgnoreCase(report.getUploadedBy())) {
+            TextView btnDelete = new TextView(this);
+            btnDelete.setText("Delete");
+            btnDelete.setTextColor(0xFFE74C3C);
+            btnDelete.setTextSize(12);
+            btnDelete.setTypeface(null, Typeface.BOLD);
+            btnDelete.setPadding(18, 20, 12, 20);
+            btnDelete.setOnClickListener(v -> confirmDelete(report));
+            actionsRow.addView(btnDelete);
+        }
 
+        layout.addView(actionsRow);
         card.addView(layout);
-
         reportsContainer.addView(card);
     }
 
-    // ================= OPEN PDF =================
-
-    private void openPdf(MedicalReport report) {
-
-        String fileName = report.getReportFile();
-
-        if (fileName == null || fileName.trim().isEmpty()) {
-
-            Toast.makeText(
-                    this,
-                    "PDF file not available.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
+    private void viewReport(MedicalReport report) {
+        String fileRef = report.getReportFile();
+        if (fileRef == null || fileRef.trim().isEmpty()) {
+            Toast.makeText(this, "Report file is not available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String trimmed = fileRef.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            openExternalUrl(trimmed);
             return;
         }
 
-        try {
+        progressReports.setVisibility(View.VISIBLE);
+        RetrofitClient.getApiService()
+                .downloadMedicalReportFile(report.getReportId(), false)
+                .enqueue(new Callback<ResponseBody>() {
+                    @Override
+                    public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (!response.isSuccessful() || response.body() == null) {
+                            progressReports.setVisibility(View.GONE);
+                            Toast.makeText(MedicalReportsActivity.this,
+                                    "Unable to open report (HTTP " + response.code() + ")",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
 
-            String encodedFileName = Uri.encode(fileName.trim());
+                        ResponseBody body = response.body();
+                        new Thread(() -> {
+                            try {
+                                String ext = resolveExtension(report);
+                                File cacheDir = new File(getCacheDir(), "reports");
+                                if (!cacheDir.exists()) cacheDir.mkdirs();
+                                String safeName = "report_" + report.getReportId() + "." + ext;
+                                File cachedFile = new File(cacheDir, safeName);
 
-            String pdfUrl = PDF_BASE_URL + encodedFileName;
+                                try (InputStream in = body.byteStream();
+                                     FileOutputStream out = new FileOutputStream(cachedFile)) {
+                                    byte[] buf = new byte[8192];
+                                    int n;
+                                    while ((n = in.read(buf)) != -1) {
+                                        out.write(buf, 0, n);
+                                    }
+                                }
 
-            Log.d(TAG, "Opening PDF: " + pdfUrl);
+                                runOnUiThread(() -> {
+                                    progressReports.setVisibility(View.GONE);
+                                    if ("jpg".equals(ext) || "jpeg".equals(ext) || "png".equals(ext)) {
+                                        showImagePreviewDialog(report.getReportTitle(), cachedFile, ext);
+                                    } else {
+                                        openLocalFileWithChooser(cachedFile, "application/pdf");
+                                    }
+                                });
+                            } catch (Exception e) {
+                                runOnUiThread(() -> {
+                                    progressReports.setVisibility(View.GONE);
+                                    Toast.makeText(MedicalReportsActivity.this,
+                                            "Failed to open report: " + e.getMessage(),
+                                            Toast.LENGTH_LONG).show();
+                                });
+                            }
+                        }).start();
+                    }
 
-            Uri pdfUri = Uri.parse(pdfUrl);
+                    @Override
+                    public void onFailure(Call<ResponseBody> call, Throwable t) {
+                        if (isFinishing() || isDestroyed()) return;
+                        progressReports.setVisibility(View.GONE);
+                        Toast.makeText(MedicalReportsActivity.this,
+                                "Connection error: " + t.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+    }
 
-            Intent pdfIntent = new Intent(Intent.ACTION_VIEW);
-
-            pdfIntent.setDataAndType(
-                    pdfUri,
-                    "application/pdf"
-            );
-
-            pdfIntent.addCategory(Intent.CATEGORY_BROWSABLE);
-
-            Intent chooser = Intent.createChooser(
-                    pdfIntent,
-                    "Open Medical Report"
-            );
-
-            startActivity(chooser);
-
-        } catch (ActivityNotFoundException e) {
-
-            Toast.makeText(
-                    this,
-                    "No PDF viewer available. Please install a PDF viewer.",
-                    Toast.LENGTH_LONG
-            ).show();
-
-        } catch (Exception e) {
-
-            Toast.makeText(
-                    this,
-                    "Unable to open PDF: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
+    private void downloadReport(MedicalReport report) {
+        String fileRef = report.getReportFile();
+        if (fileRef == null || fileRef.trim().isEmpty()) {
+            Toast.makeText(this, "Report file is not available.", Toast.LENGTH_SHORT).show();
+            return;
         }
+        String trimmed = fileRef.trim();
+
+        progressReports.setVisibility(View.VISIBLE);
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            new Thread(() -> {
+                try {
+                    URL url = new URL(trimmed);
+                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(15000);
+                    String ext = resolveExtension(report);
+                    if (ext.isEmpty()) ext = "jpg";
+                    String outName = sanitizeDownloadName(report.getReportTitle(), report.getOriginalFileName(), ext);
+                    try (InputStream in = conn.getInputStream()) {
+                        saveStreamToDownloads(in, outName, resolveMimeType(ext));
+                    }
+                    runOnUiThread(() -> {
+                        progressReports.setVisibility(View.GONE);
+                        Toast.makeText(MedicalReportsActivity.this,
+                                "Downloaded to Downloads: " + outName,
+                                Toast.LENGTH_LONG).show();
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        progressReports.setVisibility(View.GONE);
+                        Toast.makeText(MedicalReportsActivity.this,
+                                "Download failed: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    });
+                }
+            }).start();
+            return;
+        }
+
+        RetrofitClient.getApiService()
+                .downloadMedicalReportFile(report.getReportId(), true)
+                .enqueue(new Callback<ResponseBody>() {
+                    @Override
+                    public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (!response.isSuccessful() || response.body() == null) {
+                            progressReports.setVisibility(View.GONE);
+                            Toast.makeText(MedicalReportsActivity.this,
+                                    "Download failed (HTTP " + response.code() + ")",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        ResponseBody body = response.body();
+                        new Thread(() -> {
+                            try {
+                                String ext = resolveExtension(report);
+                                String outName = sanitizeDownloadName(report.getReportTitle(), report.getOriginalFileName(), ext);
+                                try (InputStream in = body.byteStream()) {
+                                    saveStreamToDownloads(in, outName, resolveMimeType(ext));
+                                }
+                                runOnUiThread(() -> {
+                                    progressReports.setVisibility(View.GONE);
+                                    Toast.makeText(MedicalReportsActivity.this,
+                                            "Saved to Downloads: " + outName,
+                                            Toast.LENGTH_LONG).show();
+                                });
+                            } catch (Exception e) {
+                                runOnUiThread(() -> {
+                                    progressReports.setVisibility(View.GONE);
+                                    Toast.makeText(MedicalReportsActivity.this,
+                                            "Could not save file: " + e.getMessage(),
+                                            Toast.LENGTH_LONG).show();
+                                });
+                            }
+                        }).start();
+                    }
+
+                    @Override
+                    public void onFailure(Call<ResponseBody> call, Throwable t) {
+                        if (isFinishing() || isDestroyed()) return;
+                        progressReports.setVisibility(View.GONE);
+                        Toast.makeText(MedicalReportsActivity.this,
+                                "Download failed: " + t.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+    }
+
+    private void saveStreamToDownloads(InputStream in, String fileName, String mimeType) throws Exception {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MotherCarePlus");
+            ContentResolver resolver = getContentResolver();
+            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) {
+                throw new IllegalStateException("Failed to create download entry");
+            }
+            try (OutputStream out = resolver.openOutputStream(uri)) {
+                if (out == null) throw new IllegalStateException("Cannot open download stream");
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                }
+            }
+        } else {
+            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (!downloadsDir.exists()) downloadsDir.mkdirs();
+            File outFile = new File(downloadsDir, fileName);
+            try (OutputStream out = new FileOutputStream(outFile)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                }
+            }
+        }
+    }
+
+    private void showImagePreviewDialog(String title, File imageFile, String ext) {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+
+        CardView container = new CardView(this);
+        container.setRadius(24);
+        container.setCardBackgroundColor(0xFFFFFFFF);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(32, 28, 32, 28);
+
+        TextView txtHeader = new TextView(this);
+        txtHeader.setText(title != null && !title.isEmpty() ? title : "Medical Report Image");
+        txtHeader.setTextColor(0xFF3D3045);
+        txtHeader.setTextSize(16);
+        txtHeader.setTypeface(null, Typeface.BOLD);
+        root.addView(txtHeader);
+
+        ImageView imageView = new ImageView(this);
+        LinearLayout.LayoutParams imgParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 900);
+        imgParams.setMargins(0, 20, 0, 20);
+        imageView.setLayoutParams(imgParams);
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap bitmap = BitmapFactory.decodeFile(imageFile.getAbsolutePath());
+        imageView.setImageBitmap(bitmap);
+        root.addView(imageView);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        AppCompatButton btnOpenExt = new AppCompatButton(this);
+        LinearLayout.LayoutParams extParams = new LinearLayout.LayoutParams(0, 110, 1.0f);
+        extParams.setMargins(0, 0, 10, 0);
+        btnOpenExt.setLayoutParams(extParams);
+        btnOpenExt.setText("Open Externally");
+        btnOpenExt.setAllCaps(false);
+        btnOpenExt.setTextColor(0xFF6B2C91);
+        btnOpenExt.setBackgroundResource(R.drawable.quick_action_background);
+        btnOpenExt.setOnClickListener(v -> {
+            dialog.dismiss();
+            openLocalFileWithChooser(imageFile, resolveMimeType(ext));
+        });
+        btnRow.addView(btnOpenExt);
+
+        AppCompatButton btnClose = new AppCompatButton(this);
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(0, 110, 1.0f));
+        btnClose.setText("Close");
+        btnClose.setAllCaps(false);
+        btnClose.setTextColor(0xFFFFFFFF);
+        btnClose.setBackgroundResource(R.drawable.btn_primary_purple);
+        btnClose.setOnClickListener(v -> dialog.dismiss());
+        btnRow.addView(btnClose);
+
+        root.addView(btnRow);
+        container.addView(root);
+        dialog.setContentView(container);
+        dialog.show();
+    }
+
+    private void openLocalFileWithChooser(File file, String mimeType) {
+        try {
+            Uri contentUri = FileProvider.getUriForFile(
+                    this,
+                    getPackageName() + ".fileprovider",
+                    file
+            );
+            Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+            viewIntent.setDataAndType(contentUri, mimeType);
+            viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(viewIntent, "Open Medical Report"));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No app available to open this file type.", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Unable to open file: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openExternalUrl(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(Intent.createChooser(intent, "Open Medical Report"));
+        } catch (Exception e) {
+            Toast.makeText(this, "Unable to open URL: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmDelete(MedicalReport report) {
+        new AlertDialog.Builder(this)
+                .setTitle("Delete Medical Report")
+                .setMessage("Are you sure you want to delete \"" + report.getReportTitle() + "\"?")
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    progressReports.setVisibility(View.VISIBLE);
+                    RetrofitClient.getApiService().deleteMedicalReport(report.getReportId())
+                            .enqueue(new Callback<okhttp3.ResponseBody>() {
+                                @Override
+                                public void onResponse(Call<okhttp3.ResponseBody> call, Response<okhttp3.ResponseBody> response) {
+                                    progressReports.setVisibility(View.GONE);
+                                    if (response.isSuccessful()) {
+                                        Toast.makeText(MedicalReportsActivity.this, "Report deleted.", Toast.LENGTH_SHORT).show();
+                                        loadReports();
+                                    } else {
+                                        Toast.makeText(MedicalReportsActivity.this, "Delete failed (HTTP " + response.code() + ")", Toast.LENGTH_SHORT).show();
+                                    }
+                                }
+
+                                @Override
+                                public void onFailure(Call<okhttp3.ResponseBody> call, Throwable t) {
+                                    progressReports.setVisibility(View.GONE);
+                                    Toast.makeText(MedicalReportsActivity.this, "Connection error: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private String resolveFileTypeLabel(MedicalReport report) {
+        if (report.getFileType() != null && !report.getFileType().trim().isEmpty()) {
+            return report.getFileType().trim().toUpperCase(Locale.ROOT);
+        }
+        String ext = resolveExtension(report);
+        return ext.isEmpty() ? "FILE" : ext.toUpperCase(Locale.ROOT);
+    }
+
+    private String resolveExtension(MedicalReport report) {
+        if (report.getFileType() != null && !report.getFileType().trim().isEmpty()) {
+            return report.getFileType().trim().toLowerCase(Locale.ROOT);
+        }
+        String source = report.getOriginalFileName() != null && !report.getOriginalFileName().isEmpty()
+                ? report.getOriginalFileName() : report.getReportFile();
+        if (source != null) {
+            int dot = source.lastIndexOf('.');
+            if (dot >= 0 && dot < source.length() - 1) {
+                String ext = source.substring(dot + 1).toLowerCase(Locale.ROOT);
+                if (ext.contains("?")) ext = ext.substring(0, ext.indexOf('?'));
+                if (ext.length() <= 5) return ext;
+            }
+        }
+        return "pdf";
+    }
+
+    private String resolveMimeType(String ext) {
+        switch (ext.toLowerCase(Locale.ROOT)) {
+            case "png":
+                return "image/png";
+            case "jpg":
+            case "jpeg":
+                return "image/jpeg";
+            case "pdf":
+            default:
+                return "application/pdf";
+        }
+    }
+
+    private String sanitizeDownloadName(String title, String originalName, String ext) {
+        String base = (originalName != null && !originalName.trim().isEmpty()) ? originalName.trim()
+                : (title != null && !title.trim().isEmpty() ? title.trim() : "medical_report");
+        base = base.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (!base.toLowerCase(Locale.ROOT).endsWith("." + ext)) {
+            base = base + "." + ext;
+        }
+        return base;
+    }
+
+    private String formatSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return String.format(Locale.getDefault(), "%.1f KB", kb);
+        double mb = kb / 1024.0;
+        return String.format(Locale.getDefault(), "%.2f MB", mb);
     }
 }

@@ -49,7 +49,7 @@ public class Appointment {
     public void setDoctorId(int doctorId) { this.doctorId = doctorId; }
 
     public String getDoctorName() {
-        return doctorName != null && !doctorName.isEmpty() ? doctorName : "Dr. Sarah Fernando (MOH Clinic)";
+        return doctorName != null && !doctorName.isEmpty() ? doctorName : "Assigned Doctor";
     }
     public void setDoctorName(String doctorName) { this.doctorName = doctorName; }
 

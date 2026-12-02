@@ -11,4 +11,5 @@ public interface MedicalReportRepository extends JpaRepository<MedicalReport, In
     List<MedicalReport> findByDoctorId(Integer doctorId);
     List<MedicalReport> findByMotherId(Integer motherId);
     List<MedicalReport> findByMotherIdOrderByUploadDateDesc(Integer motherId);
+    List<MedicalReport> findByMotherIdOrderByUploadDateDescReportIdDesc(Integer motherId);
 }

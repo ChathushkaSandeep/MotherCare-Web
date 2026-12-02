@@ -25,6 +25,9 @@ public class Midwife {
     @Column(name = "area")
     private String area;
 
+    @Column(name = "profile_image")
+    private String profileImage;
+
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password", nullable = false)
     private String password;
@@ -58,6 +61,10 @@ public class Midwife {
         return area;
     }
 
+    public String getProfileImage() {
+        return profileImage;
+    }
+
     public String getPassword() {
         return password;
     }
@@ -83,6 +90,10 @@ public class Midwife {
 
     public void setArea(String area) {
         this.area = area;
+    }
+
+    public void setProfileImage(String profileImage) {
+        this.profileImage = profileImage;
     }
 
     public void setPassword(String password) {

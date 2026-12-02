@@ -854,7 +854,7 @@ public class HealthRecordsActivity extends AppCompatActivity {
         }
 
         // Determine pregnancy status.
-        String status = "NORMAL";
+        String status = "Active";
 
         if (!isMother) {
 
@@ -867,15 +867,13 @@ public class HealthRecordsActivity extends AppCompatActivity {
                 String pregnancyStatus =
                         getMapString(
                                 motherList.get(position),
-                                "pregnancy_status"
+                                "status"
                         );
 
                 if (pregnancyStatus.toUpperCase(Locale.ROOT)
-                        .contains("HIGH_RISK")
-                        || pregnancyStatus.toUpperCase(Locale.ROOT)
-                        .contains("HIGH RISK")) {
+                        .contains("HIGH")) {
 
-                    status = "HIGH_RISK";
+                    status = "High Risk";
                 }
             }
         }

@@ -9,6 +9,13 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+
 public class EditMidwifeContactActivity extends AppCompatActivity {
 
     private EditText editMidwifeName, editMidwifePhone,
@@ -113,12 +120,31 @@ public class EditMidwifeContactActivity extends AppCompatActivity {
                 .putString("registration_number", registration)
                 .apply();
 
-        Toast.makeText(
-                this,
-                "Contact information updated successfully!",
-                Toast.LENGTH_SHORT
-        ).show();
+        Map<String, String> body = new HashMap<>();
+        body.put("name", name);
+        body.put("phone", phone);
+        body.put("area", !division.isEmpty() ? division : address);
 
-        finish();
+        btnSaveMidwifeContact.setEnabled(false);
+        RetrofitClient.getApiService().updateMidwifeProfile(body).enqueue(new Callback<Map<String, Object>>() {
+            @Override
+            public void onResponse(Call<Map<String, Object>> call, Response<Map<String, Object>> response) {
+                if (isFinishing() || isDestroyed()) return;
+                btnSaveMidwifeContact.setEnabled(true);
+                SessionManager.setName(name);
+                Toast.makeText(EditMidwifeContactActivity.this,
+                        "Contact information updated!", Toast.LENGTH_SHORT).show();
+                finish();
+            }
+
+            @Override
+            public void onFailure(Call<Map<String, Object>> call, Throwable t) {
+                if (isFinishing() || isDestroyed()) return;
+                btnSaveMidwifeContact.setEnabled(true);
+                Toast.makeText(EditMidwifeContactActivity.this,
+                        "Saved locally; server sync failed: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                finish();
+            }
+        });
     }
 }

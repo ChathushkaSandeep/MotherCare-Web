@@ -12,4 +12,5 @@ public interface MotherAssignmentRepository extends JpaRepository<MotherAssignme
     List<MotherAssignment> findByMidwifeId(Integer midwifeId);
     Optional<MotherAssignment> findByMotherId(Integer motherId);
     Optional<MotherAssignment> findByMotherIdAndStatus(Integer motherId, String status);
+    Optional<MotherAssignment> findByMotherIdAndMidwifeId(Integer motherId, Integer midwifeId);
 }

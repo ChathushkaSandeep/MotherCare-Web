@@ -36,6 +36,21 @@ public class MotherRegistrationActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        String role = SessionManager.getRole();
+        String token = SessionManager.getToken();
+        boolean isAuthorized = token != null && !token.trim().isEmpty()
+                && role != null && (role.equalsIgnoreCase("MIDWIFE") || role.equalsIgnoreCase("ADMIN"));
+        if (!isAuthorized) {
+            Toast.makeText(
+                    this,
+                    "Self-signup is not allowed. A Midwife or Admin must register a mother account.",
+                    Toast.LENGTH_LONG
+            ).show();
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_mother_registration);
 
         if (getSupportActionBar() != null) {
@@ -191,13 +206,12 @@ public class MotherRegistrationActivity extends AppCompatActivity {
 
                     Object successValue = result.get("success");
 
-                    boolean success = Boolean.TRUE.equals(
-                            successValue
-                    );
+                    boolean success = Boolean.TRUE.equals(successValue)
+                            || result.get("motherId") != null;
 
                     String message = result.get("message") != null
                             ? result.get("message").toString()
-                            : "Registration completed";
+                            : "Mother registered successfully";
 
                     if (success) {
 

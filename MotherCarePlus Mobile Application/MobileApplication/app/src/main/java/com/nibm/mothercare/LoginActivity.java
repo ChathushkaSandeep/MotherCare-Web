@@ -12,6 +12,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
@@ -34,6 +36,18 @@ public class LoginActivity extends AppCompatActivity {
     private TextView txtForgotPassword;
 
     private SharedPreferences profilePrefs;
+
+    private final ActivityResultLauncher<Intent> forgotPasswordLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    String resetEmail = result.getData().getStringExtra("reset_email");
+                    if (resetEmail != null && !resetEmail.trim().isEmpty()) {
+                        edtEmail.setText(resetEmail.trim());
+                        edtPassword.setText("");
+                        edtPassword.requestFocus();
+                    }
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -130,30 +144,24 @@ public class LoginActivity extends AppCompatActivity {
             loginUser();
         });
 
-        // Sign up
-        txtSignUp.setOnClickListener(v -> {
-
-            Intent intent = new Intent(
-                    LoginActivity.this,
-                    MotherRegistrationActivity.class
-            );
-
-            startActivity(intent);
-
-            overridePendingTransition(
-                    android.R.anim.fade_in,
-                    android.R.anim.fade_out
-            );
-        });
+        // Sign up is restricted: only a Midwife or Admin can register a mother account
+        txtSignUp.setOnClickListener(v -> Toast.makeText(
+                LoginActivity.this,
+                "Self-signup is not allowed. A Midwife or Admin must register a mother account.",
+                Toast.LENGTH_LONG
+        ).show());
 
         // Forgot password
-        txtForgotPassword.setOnClickListener(v ->
-                Toast.makeText(
-                        LoginActivity.this,
-                        "Forgot password feature coming soon",
-                        Toast.LENGTH_SHORT
-                ).show()
-        );
+        txtForgotPassword.setOnClickListener(v -> {
+            Intent intent = new Intent(LoginActivity.this, ForgotPasswordActivity.class);
+            if (edtEmail.getText() != null) {
+                String currentEmail = edtEmail.getText().toString().trim();
+                if (!currentEmail.isEmpty()) {
+                    intent.putExtra("email", currentEmail);
+                }
+            }
+            forgotPasswordLauncher.launch(intent);
+        });
     }
 
     // --------------------------------------------------
@@ -173,6 +181,14 @@ public class LoginActivity extends AppCompatActivity {
         if (TextUtils.isEmpty(email)) {
 
             edtEmail.setError("Please enter your email");
+            edtEmail.requestFocus();
+
+            return;
+        }
+
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+
+            edtEmail.setError("Please enter a valid email address");
             edtEmail.requestFocus();
 
             return;
@@ -272,8 +288,11 @@ public class LoginActivity extends AppCompatActivity {
                             Log.e(TAG, "Token missing from login response");
                         }
 
-                        // Save logged-in User ID
+                        // Save logged-in User ID, Role, Name & Email
                         SessionManager.setUserId(user.getUserId());
+                        SessionManager.setRole(role != null ? role.trim().toUpperCase() : "");
+                        SessionManager.setName(user.getName() != null ? user.getName() : "");
+                        SessionManager.setEmail(user.getEmail() != null ? user.getEmail() : "");
 
                         // IMPORTANT: Save actual Mother ID
                         if (isMother && motherId != null && motherId > 0) {

@@ -3,14 +3,19 @@ package com.nibm.mothercare;
 import java.util.List;
 import java.util.Map;
 
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
 import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.GET;
+import retrofit2.http.Multipart;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
+import retrofit2.http.Part;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
+import retrofit2.http.Streaming;
 import retrofit2.http.DELETE;
 
 public interface ApiService {
@@ -38,13 +43,22 @@ public interface ApiService {
     Call<ResponseBody> submitFeedback(@Body Feedback feedback);
 
 
-    // -------------------- Health Advice (Midwife) --------------------
+    // -------------------- Health Advice (Midwife & Mother) --------------------
 
     @GET("api/midwife/health-advice")
     Call<List<HealthAdvice>> getHealthAdvice();
 
+    @GET("api/midwife/health-advice")
+    Call<List<HealthAdvice>> getMidwifeHealthAdvice(@Query("motherId") Integer motherId);
+
+    @POST("api/midwife/health-advice")
+    Call<HealthAdvice> createMidwifeHealthAdvice(@Body Map<String, Object> body);
+
     @POST("api/midwife/health-advice")
     Call<ResponseBody> postHealthAdvice(@Body HealthAdvice advice);
+
+    @GET("api/mothers/{motherId}/health-advice")
+    Call<List<HealthAdvice>> getMotherHealthAdvice(@Path("motherId") int motherId);
 
 
     // -------------------- Delivery Monitoring --------------------
@@ -90,6 +104,12 @@ public interface ApiService {
     @POST("api/auth/login")
     Call<LoginResponse> login(@Body LoginRequest request);
 
+    @POST("api/auth/forgot-password")
+    Call<Map<String, Object>> forgotPassword(@Body Map<String, String> body);
+
+    @POST("api/auth/reset-password")
+    Call<Map<String, Object>> resetPassword(@Body Map<String, String> body);
+
     @POST("api/mothers/register")
     Call<Map<String, Object>> registerMother(
             @Body MotherRegistrationRequest request
@@ -103,10 +123,53 @@ public interface ApiService {
             @Query("user_id") int userId
     );
 
+    @GET("api/midwife/profile")
+    Call<Map<String, Object>> getMidwifeProfile();
+
+    @PUT("api/midwife/profile")
+    Call<Map<String, Object>> updateMidwifeProfile(@Body Map<String, String> body);
+
     @GET("api/midwife/patients")
     Call<List<Map<String, Object>>> getAssignedPatients(
             @Query("user_id") int userId
     );
+
+    @GET("api/midwife/patients/{motherId}")
+    Call<Map<String, Object>> getMidwifePatientDetail(
+            @Path("motherId") int motherId
+    );
+
+    @DELETE("api/midwife/patients/{motherId}")
+    Call<Map<String, Object>> unassignMidwifePatient(
+            @Path("motherId") int motherId
+    );
+
+    @GET("api/midwife/patients/{motherId}/pregnancy-progress")
+    Call<Map<String, Object>> getMotherPregnancyProgress(
+            @Path("motherId") int motherId
+    );
+
+    @POST("api/midwife/patients/{motherId}/pregnancy-progress")
+    Call<Map<String, Object>> addMotherPregnancyProgress(
+            @Path("motherId") int motherId,
+            @Body Map<String, Object> body
+    );
+
+    @GET("api/midwife/patients/{motherId}/health-records-summary")
+    Call<Map<String, Object>> getMidwifeHealthRecordsSummary(
+            @Path("motherId") int motherId
+    );
+
+    @GET("api/midwife/patients/{motherId}/visits")
+    Call<List<Map<String, Object>>> getMotherVisits(
+            @Path("motherId") int motherId
+    );
+
+    @GET("api/midwife/visits")
+    Call<List<Map<String, Object>>> getMidwifeVisits();
+
+    @POST("api/midwife/visits")
+    Call<ResponseBody> recordVisitJson(@Body Map<String, Object> body);
 
     @POST("api/midwife/visits")
     Call<ResponseBody> recordVisit(
@@ -117,12 +180,38 @@ public interface ApiService {
             @Query("pregnancyProgress") String pregnancyProgress
     );
 
+    @PUT("api/midwife/visits/{visitId}")
+    Call<ResponseBody> updateMidwifeVisit(
+            @Path("visitId") int visitId,
+            @Body Map<String, Object> body
+    );
+
     @PUT("api/midwife/pregnancy/{pregnancyId}")
     Call<ResponseBody> updatePregnancy(
             @Path("pregnancyId") int pregnancyId,
             @Query("currentWeek") Integer currentWeek,
             @Query("status") String status
     );
+
+    @GET("api/midwife/deliveries")
+    Call<List<Map<String, Object>>> getMidwifeDeliveries();
+
+    @PUT("api/midwife/deliveries/{pregnancyId}")
+    Call<Map<String, Object>> updateMidwifeDelivery(
+            @Path("pregnancyId") int pregnancyId,
+            @Body Map<String, Object> body
+    );
+
+    @GET("api/midwife/notifications")
+    Call<List<MidwifeNotificationItem>> getMidwifeNotifications();
+
+    @PUT("api/midwife/notifications/{notificationId}/read")
+    Call<MidwifeNotificationItem> markMidwifeNotificationRead(
+            @Path("notificationId") int notificationId
+    );
+
+    @PUT("api/midwife/notifications/read-all")
+    Call<Map<String, Object>> markAllMidwifeNotificationsRead();
 
 
     // ================== MOTHER DASHBOARD ==================
@@ -278,6 +367,57 @@ public interface ApiService {
     @GET("api/medical-reports/mother/{motherId}")
     Call<List<MedicalReport>> getMedicalReports(
             @Path("motherId") int motherId
+    );
+
+    @Multipart
+    @POST("api/medical-reports/upload")
+    Call<MedicalReport> uploadMedicalReport(
+            @Part("motherId") RequestBody motherId,
+            @Part("reportTitle") RequestBody reportTitle,
+            @Part("description") RequestBody description,
+            @Part MultipartBody.Part file
+    );
+
+    @Streaming
+    @GET("api/medical-reports/{reportId}/file")
+    Call<ResponseBody> downloadMedicalReportFile(
+            @Path("reportId") int reportId,
+            @Query("download") boolean download
+    );
+
+    @DELETE("api/medical-reports/{reportId}")
+    Call<ResponseBody> deleteMedicalReport(
+            @Path("reportId") int reportId
+    );
+
+
+    // ================== PREGNANCY SYMPTOMS ==================
+
+    @POST("api/symptoms")
+    Call<Map<String, Object>> submitSymptom(
+            @Body Map<String, Object> body
+    );
+
+    @GET("api/symptoms/mother/{motherId}")
+    Call<List<SymptomReport>> getMotherSymptoms(
+            @Path("motherId") int motherId
+    );
+
+    @GET("api/symptoms/midwife/assigned")
+    Call<List<SymptomReport>> getMidwifeAssignedSymptoms();
+
+    @PUT("api/symptoms/{symptomId}/review")
+    Call<SymptomReport> reviewSymptom(
+            @Path("symptomId") int symptomId,
+            @Body Map<String, String> body
+    );
+
+
+    // ================== ASSIGNED MIDWIFE ==================
+
+    @GET("api/mothers/{id}/assigned-midwife")
+    Call<AssignedMidwifeResponse> getAssignedMidwife(
+            @Path("id") int motherId
     );
 
 

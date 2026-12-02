@@ -6,6 +6,9 @@ import com.nibm.mothercare.entity.BabyGrowth;
 import com.nibm.mothercare.entity.Diagnosis;
 import com.nibm.mothercare.entity.Doctor;
 import com.nibm.mothercare.entity.HealthRecord;
+import com.nibm.mothercare.entity.HomeVisit;
+import com.nibm.mothercare.entity.Midwife;
+import com.nibm.mothercare.entity.MotherAssignment;
 import com.nibm.mothercare.entity.Notification;
 import com.nibm.mothercare.entity.Pregnancy;
 import com.nibm.mothercare.entity.PregnantMother;
@@ -17,12 +20,18 @@ import com.nibm.mothercare.repository.BabyGrowthRepository;
 import com.nibm.mothercare.repository.DiagnosisRepository;
 import com.nibm.mothercare.repository.DoctorRepository;
 import com.nibm.mothercare.repository.HealthRecordRepository;
+import com.nibm.mothercare.repository.HomeVisitRepository;
+import com.nibm.mothercare.repository.MidwifeRepository;
+import com.nibm.mothercare.repository.MotherAssignmentRepository;
 import com.nibm.mothercare.repository.NotificationRepository;
 import com.nibm.mothercare.repository.PregnancyRepository;
 import com.nibm.mothercare.repository.PregnantMotherRepository;
 import com.nibm.mothercare.repository.PrescriptionRepository;
 import com.nibm.mothercare.repository.ReminderRepository;
 import com.nibm.mothercare.repository.VaccinationRepository;
+import com.nibm.mothercare.service.AccessControlService;
+import com.nibm.mothercare.service.MidwifeNotificationService;
+import com.nibm.mothercare.service.MidwifeService;
 import com.nibm.mothercare.service.MotherRegistrationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -55,6 +64,12 @@ public class MotherController {
     private final PrescriptionRepository prescriptionRepository;
     private final ReminderRepository reminderRepository;
     private final NotificationRepository notificationRepository;
+    private final MotherAssignmentRepository motherAssignmentRepository;
+    private final MidwifeRepository midwifeRepository;
+    private final HomeVisitRepository homeVisitRepository;
+    private final AccessControlService accessControlService;
+    private final MidwifeService midwifeService;
+    private final MidwifeNotificationService midwifeNotificationService;
 
     public MotherController(
             MotherRegistrationService motherRegistrationService,
@@ -68,7 +83,13 @@ public class MotherController {
             DiagnosisRepository diagnosisRepository,
             PrescriptionRepository prescriptionRepository,
             ReminderRepository reminderRepository,
-            NotificationRepository notificationRepository) {
+            NotificationRepository notificationRepository,
+            MotherAssignmentRepository motherAssignmentRepository,
+            MidwifeRepository midwifeRepository,
+            HomeVisitRepository homeVisitRepository,
+            AccessControlService accessControlService,
+            MidwifeService midwifeService,
+            MidwifeNotificationService midwifeNotificationService) {
         this.motherRegistrationService = motherRegistrationService;
         this.pregnantMotherRepository = pregnantMotherRepository;
         this.pregnancyRepository = pregnancyRepository;
@@ -81,6 +102,12 @@ public class MotherController {
         this.prescriptionRepository = prescriptionRepository;
         this.reminderRepository = reminderRepository;
         this.notificationRepository = notificationRepository;
+        this.motherAssignmentRepository = motherAssignmentRepository;
+        this.midwifeRepository = midwifeRepository;
+        this.homeVisitRepository = homeVisitRepository;
+        this.accessControlService = accessControlService;
+        this.midwifeService = midwifeService;
+        this.midwifeNotificationService = midwifeNotificationService;
     }
 
     // Handles JSON payload from Android Retrofit @Body
@@ -95,9 +122,36 @@ public class MotherController {
                     request.getAddress(),
                     request.getDateOfBirth()
             );
+            autoAssignIfRegisteredByMidwife(mother);
             return ResponseEntity.ok(mother);
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+        }
+    }
+
+    private void autoAssignIfRegisteredByMidwife(PregnantMother mother) {
+        if (!accessControlService.hasRole("MIDWIFE")) {
+            return;
+        }
+        Midwife currentMidwife = accessControlService.resolveCurrentMidwife();
+        if (pregnancyRepository.findByMotherId(mother.getMotherId()).isEmpty()) {
+            Pregnancy p = new Pregnancy();
+            p.setMotherId(mother.getMotherId());
+            p.setStartDate(LocalDate.now().toString());
+            p.setDueDate(LocalDate.now().plusMonths(6).toString());
+            p.setCurrentWeek(12);
+            p.setStatus("Active");
+            pregnancyRepository.save(p);
+        }
+        if (motherAssignmentRepository.findByMotherId(mother.getMotherId()).isEmpty()) {
+            MotherAssignment ma = new MotherAssignment();
+            ma.setMotherId(mother.getMotherId());
+            ma.setMidwifeId(currentMidwife.getMidwifeId());
+            ma.setAssignedDate(LocalDate.now().toString());
+            ma.setStatus("Active");
+            motherAssignmentRepository.save(ma);
+            midwifeNotificationService.notifyNewAssignment(
+                    currentMidwife.getMidwifeId(), mother.getMotherId(), mother.getName());
         }
     }
 
@@ -174,7 +228,82 @@ public class MotherController {
             dashboard.put("latestWaterIntake", 2.0);
         }
 
+        populateNextAppointment(motherId, dashboard);
+
         return ResponseEntity.ok(dashboard);
+    }
+
+    private void populateNextAppointment(int motherId, Map<String, Object> dashboard) {
+        LocalDate today = LocalDate.now();
+        String todayStr = today.toString();
+
+        Appointment nextAppt = appointmentRepository.findByMotherId(motherId).stream()
+                .filter(a -> a.getAppointmentDate() != null && !a.getAppointmentDate().isBlank())
+                .filter(a -> {
+                    String st = a.getStatus() != null ? a.getStatus().trim() : "";
+                    return !"Cancelled".equalsIgnoreCase(st) && !"Completed".equalsIgnoreCase(st);
+                })
+                .filter(a -> a.getAppointmentDate().compareTo(todayStr) >= 0)
+                .sorted((a, b) -> {
+                    int c = a.getAppointmentDate().compareTo(b.getAppointmentDate());
+                    if (c != 0) return c;
+                    String t1 = a.getAppointmentTime() != null ? a.getAppointmentTime() : "";
+                    String t2 = b.getAppointmentTime() != null ? b.getAppointmentTime() : "";
+                    return t1.compareTo(t2);
+                })
+                .findFirst()
+                .orElse(null);
+
+        HomeVisit nextVisit = null;
+        Midwife assignedMidwife = null;
+        Optional<MotherAssignment> assignmentOpt = motherAssignmentRepository.findByMotherId(motherId);
+        if (assignmentOpt.isPresent()) {
+            MotherAssignment ma = assignmentOpt.get();
+            assignedMidwife = midwifeRepository.findById(ma.getMidwifeId()).orElse(null);
+            nextVisit = homeVisitRepository.findByAssignmentIdOrderByVisitDateDescVisitIdDesc(ma.getAssignmentId()).stream()
+                    .filter(v -> v.getVisitDate() != null && !v.getVisitDate().isBlank())
+                    .filter(v -> {
+                        String st = v.getPregnancyProgress() != null ? v.getPregnancyProgress().trim() : "";
+                        return !"Completed".equalsIgnoreCase(st) && !"Cancelled".equalsIgnoreCase(st);
+                    })
+                    .filter(v -> v.getVisitDate().compareTo(todayStr) >= 0)
+                    .sorted((a, b) -> a.getVisitDate().compareTo(b.getVisitDate()))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        boolean useVisit = nextVisit != null && (nextAppt == null
+                || nextVisit.getVisitDate().compareTo(nextAppt.getAppointmentDate()) < 0);
+
+        if (nextAppt != null && !useVisit) {
+            Doctor doc = doctorRepository.findById(nextAppt.getDoctorId()).orElse(null);
+            String docName = doc != null && doc.getName() != null ? doc.getName() : "Assigned Doctor";
+            if (doc != null && doc.getSpecialization() != null && !doc.getSpecialization().isBlank()) {
+                docName = docName + " (" + doc.getSpecialization() + ")";
+            }
+            dashboard.put("hasNextAppointment", true);
+            dashboard.put("nextAppointmentType", "DOCTOR");
+            dashboard.put("nextAppointmentDoctor", docName);
+            dashboard.put("nextAppointmentDate", nextAppt.getAppointmentDate());
+            dashboard.put("nextAppointmentTime", nextAppt.getAppointmentTime() != null ? nextAppt.getAppointmentTime() : "");
+            dashboard.put("nextAppointmentStatus", nextAppt.getStatus() != null ? nextAppt.getStatus() : "Pending");
+            dashboard.put("nextAppointmentReason", nextAppt.getReason() != null ? nextAppt.getReason() : "");
+        } else if (nextVisit != null) {
+            String mwName = assignedMidwife != null && assignedMidwife.getName() != null
+                    ? "Midwife " + assignedMidwife.getName() + " (Home Visit)"
+                    : "Midwife Home Visit";
+            dashboard.put("hasNextAppointment", true);
+            dashboard.put("nextAppointmentType", "HOME_VISIT");
+            dashboard.put("nextAppointmentDoctor", mwName);
+            dashboard.put("nextAppointmentDate", nextVisit.getVisitDate());
+            dashboard.put("nextAppointmentTime", nextVisit.getVisitTime() != null && !nextVisit.getVisitTime().isBlank()
+                    ? nextVisit.getVisitTime() : "Home Visit");
+            dashboard.put("nextAppointmentStatus", nextVisit.getPregnancyProgress() != null
+                    ? nextVisit.getPregnancyProgress() : "Scheduled");
+            dashboard.put("nextAppointmentReason", nextVisit.getObservations() != null ? nextVisit.getObservations() : "");
+        } else {
+            dashboard.put("hasNextAppointment", false);
+        }
     }
 
     // Appointment Booking from Mobile App
@@ -298,6 +427,8 @@ public class MotherController {
 
     @GetMapping("/{pregnancyId}/health-records")
     public ResponseEntity<List<HealthRecord>> getHealthRecords(@PathVariable("pregnancyId") int pregnancyId) {
+        pregnancyRepository.findById(pregnancyId)
+                .ifPresent(p -> accessControlService.verifyMotherReadAccess(p.getMotherId()));
         return ResponseEntity.ok(healthRecordRepository.findByPregnancyIdOrderByRecordDateDesc(pregnancyId));
     }
 
@@ -305,6 +436,8 @@ public class MotherController {
     public ResponseEntity<?> addHealthRecord(
             @PathVariable("pregnancyId") int pregnancyId,
             @RequestBody Map<String, Object> body) {
+        pregnancyRepository.findById(pregnancyId)
+                .ifPresent(p -> accessControlService.verifyMotherReadAccess(p.getMotherId()));
         HealthRecord hr = new HealthRecord();
         hr.setPregnancyId(pregnancyId);
         hr.setRecordDate(body.get("recordDate") != null ? body.get("recordDate").toString() : LocalDate.now().toString());
@@ -398,12 +531,18 @@ public class MotherController {
 
     @GetMapping("/{id}/delivery")
     public ResponseEntity<?> getDeliveryInfo(@PathVariable("id") int motherId) {
+        accessControlService.verifyMotherReadAccess(motherId);
         Optional<Pregnancy> pregOpt = pregnancyRepository.findByMotherId(motherId);
         Map<String, Object> info = new HashMap<>();
         info.put("motherId", motherId);
         info.put("expectedDeliveryDate", pregOpt.map(Pregnancy::getDueDate).orElse("TBD"));
         info.put("status", pregOpt.map(Pregnancy::getStatus).orElse("Active"));
         return ResponseEntity.ok(info);
+    }
+
+    @GetMapping("/{id}/health-advice")
+    public ResponseEntity<?> getHealthAdviceForMother(@PathVariable("id") int motherId) {
+        return ResponseEntity.ok(midwifeService.getMotherHealthAdvice(motherId));
     }
 
     @GetMapping("/{motherId}/medications")
@@ -459,5 +598,50 @@ public class MotherController {
         rem.setStatus(status);
         reminderRepository.save(rem);
         return ResponseEntity.ok(Map.of("success", true, "status", status));
+    }
+
+    @GetMapping("/{id}/assigned-midwife")
+    public ResponseEntity<?> getAssignedMidwife(@PathVariable("id") int motherId) {
+        accessControlService.verifyMotherReadAccess(motherId);
+
+        if (!pregnantMotherRepository.existsById(motherId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("success", false, "message", "Mother not found"));
+        }
+
+        Optional<MotherAssignment> assignmentOpt = motherAssignmentRepository.findByMotherIdAndStatus(motherId, "Active");
+        if (assignmentOpt.isEmpty()) {
+            assignmentOpt = motherAssignmentRepository.findByMotherId(motherId)
+                    .filter(accessControlService::isAssignmentActive);
+        }
+
+        if (assignmentOpt.isEmpty()) {
+            Map<String, Object> empty = new HashMap<>();
+            empty.put("assigned", false);
+            empty.put("message", "No midwife is currently assigned to your account.");
+            return ResponseEntity.ok(empty);
+        }
+
+        MotherAssignment assignment = assignmentOpt.get();
+        Optional<Midwife> midwifeOpt = midwifeRepository.findById(assignment.getMidwifeId());
+        if (midwifeOpt.isEmpty()) {
+            Map<String, Object> empty = new HashMap<>();
+            empty.put("assigned", false);
+            empty.put("message", "Assigned midwife record could not be found.");
+            return ResponseEntity.ok(empty);
+        }
+
+        Midwife midwife = midwifeOpt.get();
+        Map<String, Object> res = new HashMap<>();
+        res.put("assigned", true);
+        res.put("midwifeId", midwife.getMidwifeId());
+        res.put("name", midwife.getName());
+        res.put("email", midwife.getEmail());
+        res.put("phone", midwife.getPhone());
+        res.put("area", midwife.getArea());
+        res.put("profileImage", midwife.getProfileImage());
+        res.put("assignedDate", assignment.getAssignedDate());
+        res.put("status", assignment.getStatus() != null ? assignment.getStatus() : "Active");
+        return ResponseEntity.ok(res);
     }
 }

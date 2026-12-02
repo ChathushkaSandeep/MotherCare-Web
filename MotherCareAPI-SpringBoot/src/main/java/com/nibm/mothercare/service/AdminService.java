@@ -26,6 +26,7 @@ public class AdminService {
     private final MotherAssignmentRepository assignmentRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final MidwifeNotificationService midwifeNotificationService;
 
     public AdminService(PregnantMotherRepository motherRepository,
                         DoctorRepository doctorRepository,
@@ -34,7 +35,8 @@ public class AdminService {
                         PregnancyRepository pregnancyRepository,
                         MotherAssignmentRepository assignmentRepository,
                         UserRepository userRepository,
-                        PasswordEncoder passwordEncoder) {
+                        PasswordEncoder passwordEncoder,
+                        MidwifeNotificationService midwifeNotificationService) {
         this.motherRepository = motherRepository;
         this.doctorRepository = doctorRepository;
         this.midwifeRepository = midwifeRepository;
@@ -43,6 +45,7 @@ public class AdminService {
         this.assignmentRepository = assignmentRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.midwifeNotificationService = midwifeNotificationService;
     }
 
     public AdminStatsDto getStats() {
@@ -326,6 +329,7 @@ public class AdminService {
             ma.setAssignedDate(now.substring(0, 10));
             ma.setStatus("Active");
             assignmentRepository.save(ma);
+            midwifeNotificationService.notifyNewAssignment(req.getMidwifeId(), mother.getMotherId(), mother.getName());
         }
 
         req.setMotherId(mother.getMotherId());
@@ -389,6 +393,8 @@ public class AdminService {
         ma.setAssignedDate(now);
         ma.setStatus("Active");
         assignmentRepository.save(ma);
+        String motherName = motherRepository.findById(motherId).map(PregnantMother::getName).orElse("Pregnant Mother");
+        midwifeNotificationService.notifyNewAssignment(midwifeId, motherId, motherName);
     }
 
     // ─── Appointments ─────────────────────────────────────────────────────

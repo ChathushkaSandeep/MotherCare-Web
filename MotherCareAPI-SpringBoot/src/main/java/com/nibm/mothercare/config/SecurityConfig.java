@@ -68,7 +68,7 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 // Public authentication & registration endpoints
-                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/mothers/register").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/mothers/register").permitAll()
                 // Public health education reads
                 .requestMatchers(HttpMethod.GET, "/api/articles/**", "/api/exercise-plans/**", "/api/nutrition-guides/**", "/api/nutrition/guide", "/api/exercise/guide").permitAll()
                 // Role-protected endpoints
@@ -76,6 +76,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/doctor/**").hasAnyRole("DOCTOR", "ADMIN")
                 .requestMatchers("/api/midwife/**").hasAnyRole("MIDWIFE", "ADMIN")
                 .requestMatchers("/api/mothers/**").hasAnyRole("MOTHER", "DOCTOR", "MIDWIFE", "ADMIN")
+                .requestMatchers("/api/medical-reports/**").authenticated()
+                .requestMatchers("/api/symptoms/midwife/**").hasAnyRole("MIDWIFE", "ADMIN")
+                .requestMatchers("/api/symptoms/doctor/**").hasAnyRole("DOCTOR", "ADMIN")
+                .requestMatchers("/api/symptoms/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/notifications/save").authenticated()
                 // CMS & broadcast mutations restricted to Admin/Doctor
                 .requestMatchers(HttpMethod.POST, "/api/articles/**", "/api/exercise-plans/**", "/api/nutrition-guides/**", "/api/notifications/**").hasAnyRole("ADMIN", "DOCTOR")

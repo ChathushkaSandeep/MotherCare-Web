@@ -1,61 +1,85 @@
 package com.nibm.mothercare;
 
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.cardview.widget.CardView;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 
 public class MidwifeDashboardActivity extends AppCompatActivity {
 
-    // Header & Stats
-    private RelativeLayout topHeader;
     private TextView txtMidwifeName;
+    private TextView txtClinicAreaHeader;
     private TextView txtClinicArea;
     private TextView txtDateValue;
     private TextView txtTotalPatients;
     private TextView txtTodayVisits;
+    private TextView txtVisitsStatLabel;
     private TextView txtHighRisk;
+    private TextView txtExpectedDeliveries;
+    private TextView txtMidwifeNotifBadge;
     private ImageView btnMidwifeNotification;
+    private ProgressBar progressMidwifeDashboard;
 
-    // Quick Actions
-    private LinearLayout btnAddPatient;
+    private LinearLayout statTotalPatients;
+    private LinearLayout statTodayVisits;
+    private LinearLayout statHighRisk;
+    private LinearLayout statExpectedDeliveries;
+
+    private LinearLayout btnAssignedMothers;
     private LinearLayout btnScheduleVisit;
+    private LinearLayout btnPregnancyProgress;
+    private LinearLayout btnExpectedDeliveries;
+    private LinearLayout btnHealthAdvice;
+    private LinearLayout btnAddPatient;
     private LinearLayout btnHealthRecords;
-
-    // Visit cards
-    private LinearLayout visitCard1;
-    private TextView txtVisit1Name, txtVisit1Detail, txtVisit1Status;
-
-    private LinearLayout visitCard2;
-    private TextView txtVisit2Name, txtVisit2Detail, txtVisit2Status;
-
-    private LinearLayout visitCard3;
-    private TextView txtVisit3Name, txtVisit3Detail, txtVisit3Status;
-
-    // Vaccine card
-    private LinearLayout vaccineCard;
-
-    // See all
+    private LinearLayout btnPatientSymptoms;
     private TextView txtSeeAll;
 
-    // Bottom Navigation
+    private LinearLayout attentionContainer;
+    private LinearLayout upcomingVisitsContainer;
+    private LinearLayout recentActivitiesContainer;
+
     private LinearLayout navHome;
     private LinearLayout navPatients;
     private LinearLayout navVisits;
     private LinearLayout navProfile;
 
+    private int userId;
+    private String midwifeName;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Enforce MIDWIFE role authentication
+        String role = SessionManager.getRole();
+        String token = SessionManager.getToken();
+        if (token == null || token.trim().isEmpty() || !"MIDWIFE".equalsIgnoreCase(role)) {
+            Toast.makeText(this, "Midwife authentication required. Please sign in.", Toast.LENGTH_LONG).show();
+            Intent login = new Intent(this, LoginActivity.class);
+            login.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(login);
+            finish();
+            return;
+        }
 
         setContentView(R.layout.activity_midwife_dashboard);
 
@@ -63,244 +87,370 @@ public class MidwifeDashboardActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
-        topHeader = findViewById(R.id.topHeader);
+        userId = getIntent().getIntExtra("user_id", SessionManager.getUserId());
+        if (userId <= 0) {
+            userId = SessionManager.getUserId();
+        }
 
-        // ----------------------------------------
-        // Get logged-in midwife details from Intent
-        // ----------------------------------------
-        String midwifeName = getIntent().getStringExtra("name");
-        String midwifeEmail = getIntent().getStringExtra("email");
-
+        midwifeName = getIntent().getStringExtra("name");
+        if (midwifeName == null || midwifeName.trim().isEmpty()) {
+            midwifeName = SessionManager.getName();
+        }
         if (midwifeName == null || midwifeName.trim().isEmpty()) {
             midwifeName = "Midwife";
         }
 
-        // ----------------------------------------
-        // Find Views
-        // ----------------------------------------
+        initializeViews();
+        txtMidwifeName.setText(midwifeName);
+        txtClinicAreaHeader.setText("MOH Maternity Care Unit");
+        txtClinicArea.setText("Syncing assigned MOH division...");
+
+        String today = new SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.ENGLISH).format(new Date());
+        txtDateValue.setText(today);
+
+        setupListeners();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (userId > 0) {
+            fetchDashboardStats(userId);
+        }
+    }
+
+    private void initializeViews() {
         txtMidwifeName = findViewById(R.id.txtMidwifeName);
+        txtClinicAreaHeader = findViewById(R.id.txtClinicAreaHeader);
         txtClinicArea = findViewById(R.id.txtClinicArea);
         txtDateValue = findViewById(R.id.txtDateValue);
-        btnMidwifeNotification = findViewById(R.id.btnMidwifeNotification);
-
         txtTotalPatients = findViewById(R.id.txtTotalPatients);
         txtTodayVisits = findViewById(R.id.txtTodayVisits);
+        txtVisitsStatLabel = findViewById(R.id.txtVisitsStatLabel);
         txtHighRisk = findViewById(R.id.txtHighRisk);
+        txtExpectedDeliveries = findViewById(R.id.txtExpectedDeliveries);
+        txtMidwifeNotifBadge = findViewById(R.id.txtMidwifeNotifBadge);
+        btnMidwifeNotification = findViewById(R.id.btnMidwifeNotification);
+        progressMidwifeDashboard = findViewById(R.id.progressMidwifeDashboard);
 
-        btnAddPatient = findViewById(R.id.btnAddPatient);
+        statTotalPatients = findViewById(R.id.statTotalPatients);
+        statTodayVisits = findViewById(R.id.statTodayVisits);
+        statHighRisk = findViewById(R.id.statHighRisk);
+        statExpectedDeliveries = findViewById(R.id.statExpectedDeliveries);
+
+        btnAssignedMothers = findViewById(R.id.btnAssignedMothers);
         btnScheduleVisit = findViewById(R.id.btnScheduleVisit);
+        btnPregnancyProgress = findViewById(R.id.btnPregnancyProgress);
+        btnExpectedDeliveries = findViewById(R.id.btnExpectedDeliveries);
+        btnHealthAdvice = findViewById(R.id.btnHealthAdvice);
+        btnAddPatient = findViewById(R.id.btnAddPatient);
         btnHealthRecords = findViewById(R.id.btnHealthRecords);
-
-        visitCard1 = findViewById(R.id.visitCard1);
-        txtVisit1Name = findViewById(R.id.txtVisit1Name);
-        txtVisit1Detail = findViewById(R.id.txtVisit1Detail);
-        txtVisit1Status = findViewById(R.id.txtVisit1Status);
-
-        visitCard2 = findViewById(R.id.visitCard2);
-        txtVisit2Name = findViewById(R.id.txtVisit2Name);
-        txtVisit2Detail = findViewById(R.id.txtVisit2Detail);
-        txtVisit2Status = findViewById(R.id.txtVisit2Status);
-
-        visitCard3 = findViewById(R.id.visitCard3);
-        txtVisit3Name = findViewById(R.id.txtVisit3Name);
-        txtVisit3Detail = findViewById(R.id.txtVisit3Detail);
-        txtVisit3Status = findViewById(R.id.txtVisit3Status);
-
-        vaccineCard = findViewById(R.id.vaccineCard);
+        btnPatientSymptoms = findViewById(R.id.btnPatientSymptoms);
         txtSeeAll = findViewById(R.id.txtSeeAll);
+
+        attentionContainer = findViewById(R.id.attentionContainer);
+        upcomingVisitsContainer = findViewById(R.id.upcomingVisitsContainer);
+        recentActivitiesContainer = findViewById(R.id.recentActivitiesContainer);
 
         navHome = findViewById(R.id.navHome);
         navPatients = findViewById(R.id.navPatients);
         navVisits = findViewById(R.id.navVisits);
         navProfile = findViewById(R.id.navProfile);
+    }
 
-        // ----------------------------------------
-        // Set Midwife Name & Clinic
-        // ----------------------------------------
-        txtMidwifeName.setText(midwifeName);
-        txtClinicArea.setText("MOH Clinic • Galle / Colombo District");
+    private void setupListeners() {
+        btnMidwifeNotification.setOnClickListener(v ->
+                startActivity(new Intent(this, MidwifeNotificationsActivity.class)));
 
-        // ----------------------------------------
-        // Set Current Date
-        // ----------------------------------------
-        String today = new SimpleDateFormat(
-                "EEEE, dd MMMM yyyy",
-                Locale.ENGLISH
-        ).format(new Date());
+        statTotalPatients.setOnClickListener(v -> openPatientsList(false));
+        btnAssignedMothers.setOnClickListener(v -> openPatientsList(false));
+        navPatients.setOnClickListener(v -> openPatientsList(false));
 
-        txtDateValue.setText(today);
+        statHighRisk.setOnClickListener(v -> openPatientsList(true));
 
-        // Set proposal stats defaults initially
-        txtTotalPatients.setText("1,256");
-        txtTodayVisits.setText("5");
-        txtHighRisk.setText("3");
+        statTodayVisits.setOnClickListener(v -> startActivity(new Intent(this, ScheduleVisitActivity.class)));
+        btnScheduleVisit.setOnClickListener(v -> startActivity(new Intent(this, ScheduleVisitActivity.class)));
+        txtSeeAll.setOnClickListener(v -> startActivity(new Intent(this, ScheduleVisitActivity.class)));
+        navVisits.setOnClickListener(v -> startActivity(new Intent(this, ScheduleVisitActivity.class)));
 
-        // ----------------------------------------
-        // Get Logged-in Midwife User ID & Stats
-        // ----------------------------------------
-        int userId = getIntent().getIntExtra("user_id", 0);
+        statExpectedDeliveries.setOnClickListener(v -> startActivity(new Intent(this, MidwifeDeliveriesActivity.class)));
+        btnExpectedDeliveries.setOnClickListener(v -> startActivity(new Intent(this, MidwifeDeliveriesActivity.class)));
 
-        if (userId > 0) {
-            fetchDashboardStats(userId);
-        }
+        btnPregnancyProgress.setOnClickListener(v -> startActivity(new Intent(this, PregnancyProgressActivity.class)));
+        btnHealthAdvice.setOnClickListener(v -> {
+            Intent i = new Intent(this, HealthAdviceActivity.class);
+            i.putExtra("role", "MIDWIFE");
+            startActivity(i);
+        });
 
-        if (btnMidwifeNotification != null) {
-            btnMidwifeNotification.setOnClickListener(v ->
-                    Toast.makeText(MidwifeDashboardActivity.this, "Notifications: 3 High-Risk Alerts Pending", Toast.LENGTH_SHORT).show()
-            );
-        }
-
-        // ----------------------------------------
-        // Quick Action: REGISTER MOTHER
-        // ----------------------------------------
         btnAddPatient.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                    MidwifeDashboardActivity.this,
-                    MotherRegistrationActivity.class
-            );
-            intent.putExtra("midwife_user_id", userId);
-            startActivity(intent);
+            Intent i = new Intent(this, MotherRegistrationActivity.class);
+            i.putExtra("midwife_user_id", userId);
+            startActivity(i);
         });
 
-        // Schedule Visit
-        btnScheduleVisit.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, ScheduleVisitActivity.class);
-            startActivity(intent);
-        });
+        btnHealthRecords.setOnClickListener(v -> startActivity(new Intent(this, MidwifeHealthRecordsActivity.class)));
+        btnPatientSymptoms.setOnClickListener(v -> startActivity(new Intent(this, MidwifeSymptomsActivity.class)));
 
-        // Health Records
-        btnHealthRecords.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, HealthRecordsActivity.class);
-            startActivity(intent);
-        });
-
-        // Visit Cards Listeners
-        visitCard1.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, ScheduleVisitActivity.class);
-            intent.putExtra("selected_patient", "Kamala Perera");
-            startActivity(intent);
-        });
-
-        visitCard2.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, ScheduleVisitActivity.class);
-            intent.putExtra("selected_patient", "Nilmini Silva");
-            startActivity(intent);
-        });
-
-        visitCard3.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, ScheduleVisitActivity.class);
-            intent.putExtra("selected_patient", "Priya Fernando");
-            startActivity(intent);
-        });
-
-        // Vaccine Card
-        vaccineCard.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, HealthRecordsActivity.class);
-            startActivity(intent);
-        });
-
-        // See All Visits
-        txtSeeAll.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, PatientsListActivity.class);
-            startActivity(intent);
-        });
-
-        // Bottom Navigation
-        navHome.setOnClickListener(v -> {
-            // Already on Home
-        });
-
-        navPatients.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, PatientsListActivity.class);
-            startActivity(intent);
-        });
-
-        navVisits.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, ScheduleVisitActivity.class);
-            startActivity(intent);
-        });
-
-        final String finalMidwifeName = midwifeName;
+        navHome.setOnClickListener(v -> fetchDashboardStats(userId));
         navProfile.setOnClickListener(v -> {
-            Intent intent = new Intent(MidwifeDashboardActivity.this, MidwifeProfileActivity.class);
-            intent.putExtra("name", finalMidwifeName);
-            startActivity(intent);
+            Intent i = new Intent(this, MidwifeProfileActivity.class);
+            i.putExtra("name", txtMidwifeName.getText().toString());
+            startActivity(i);
         });
     }
 
-    // =========================================================
-    // FETCH DASHBOARD DATA
-    // =========================================================
-    private void fetchDashboardStats(int userId) {
-        ApiService apiService = RetrofitClient.getApiService();
-        retrofit2.Call<MidwifeDashboardResponse> call =
-                apiService.getMidwifeDashboard(userId);
+    private void openPatientsList(boolean filterHighRisk) {
+        Intent i = new Intent(this, PatientsListActivity.class);
+        i.putExtra("user_id", userId);
+        i.putExtra("filter_high_risk", filterHighRisk);
+        startActivity(i);
+    }
 
-        call.enqueue(new retrofit2.Callback<MidwifeDashboardResponse>() {
-            @Override
-            public void onResponse(
-                    retrofit2.Call<MidwifeDashboardResponse> call,
-                    retrofit2.Response<MidwifeDashboardResponse> response) {
+    private void fetchDashboardStats(int uid) {
+        progressMidwifeDashboard.setVisibility(View.VISIBLE);
+        RetrofitClient.getApiService()
+                .getMidwifeDashboard(uid)
+                .enqueue(new Callback<MidwifeDashboardResponse>() {
+                    @Override
+                    public void onResponse(Call<MidwifeDashboardResponse> call, Response<MidwifeDashboardResponse> response) {
+                        if (isFinishing() || isDestroyed()) return;
+                        progressMidwifeDashboard.setVisibility(View.GONE);
 
-                if (response.isSuccessful() && response.body() != null) {
-                    MidwifeDashboardResponse dashboardResponse = response.body();
-
-                    if (dashboardResponse.isSuccess()) {
-                        int total = dashboardResponse.getTotalPatients();
-                        int visitsCount = dashboardResponse.getTodayVisits();
-                        int highRiskCount = dashboardResponse.getHighRisk();
-
-                        txtTotalPatients.setText(total > 0 ? String.valueOf(total) : "1,256");
-                        txtTodayVisits.setText(visitsCount > 0 ? String.valueOf(visitsCount) : "5");
-                        txtHighRisk.setText(highRiskCount > 0 ? String.valueOf(highRiskCount) : "3");
-
-                        java.util.List<Visit> visits = dashboardResponse.getRecentVisits();
-                        if (visits != null && !visits.isEmpty()) {
-                            if (visits.size() > 0) {
-                                visitCard1.setVisibility(android.view.View.VISIBLE);
-                                txtVisit1Name.setText(visits.get(0).getPatientName());
-                                txtVisit1Detail.setText(visits.get(0).getVisitDate());
-                                setVisitStatusStyle(txtVisit1Status, visits.get(0).getStatus());
-                            }
-                            if (visits.size() > 1) {
-                                visitCard2.setVisibility(android.view.View.VISIBLE);
-                                txtVisit2Name.setText(visits.get(1).getPatientName());
-                                txtVisit2Detail.setText(visits.get(1).getVisitDate());
-                                setVisitStatusStyle(txtVisit2Status, visits.get(1).getStatus());
-                            }
-                            if (visits.size() > 2) {
-                                visitCard3.setVisibility(android.view.View.VISIBLE);
-                                txtVisit3Name.setText(visits.get(2).getPatientName());
-                                txtVisit3Detail.setText(visits.get(2).getVisitDate());
-                                setVisitStatusStyle(txtVisit3Status, visits.get(2).getStatus());
-                            }
+                        if (response.isSuccessful() && response.body() != null && response.body().isSuccess()) {
+                            bindDashboard(response.body());
+                        } else if (response.code() == 401 || response.code() == 403) {
+                            Toast.makeText(MidwifeDashboardActivity.this,
+                                    "Session expired or unauthorized. Please sign in again.",
+                                    Toast.LENGTH_LONG).show();
+                            SessionManager.clear();
+                            Intent login = new Intent(MidwifeDashboardActivity.this, LoginActivity.class);
+                            login.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                            startActivity(login);
+                            finish();
+                        } else {
+                            Toast.makeText(MidwifeDashboardActivity.this,
+                                    "Unable to load dashboard (HTTP " + response.code() + ")",
+                                    Toast.LENGTH_SHORT).show();
                         }
                     }
-                }
-            }
 
-            @Override
-            public void onFailure(
-                    retrofit2.Call<MidwifeDashboardResponse> call,
-                    Throwable t) {
-                // Show connection failed dialog so midwife knows server is unreachable
-                ConnectionErrorDialog.show(
-                        MidwifeDashboardActivity.this,
-                        t.getMessage(),
-                        () -> fetchDashboardStats(userId)   // Retry: re-fetch stats
-                );
-            }
-        });
+                    @Override
+                    public void onFailure(Call<MidwifeDashboardResponse> call, Throwable t) {
+                        if (isFinishing() || isDestroyed()) return;
+                        progressMidwifeDashboard.setVisibility(View.GONE);
+                        ConnectionErrorDialog.show(
+                                MidwifeDashboardActivity.this,
+                                t.getMessage(),
+                                () -> fetchDashboardStats(uid)
+                        );
+                    }
+                });
     }
 
-    private void setVisitStatusStyle(TextView txtStatus, String status) {
-        txtStatus.setText(status);
-        if ("High Risk".equalsIgnoreCase(status)) {
-            txtStatus.setBackgroundResource(R.drawable.emergency_background);
-            txtStatus.setTextColor(android.graphics.Color.WHITE);
-        } else {
-            txtStatus.setBackgroundResource(R.drawable.midwife_stat_background);
-            txtStatus.setTextColor(android.graphics.Color.parseColor("#985AB5"));
+    private void bindDashboard(MidwifeDashboardResponse data) {
+        if (hasText(data.getMidwifeName())) {
+            midwifeName = data.getMidwifeName();
+            txtMidwifeName.setText(midwifeName);
+            SessionManager.setName(midwifeName);
         }
+        String area = hasText(data.getArea()) ? data.getArea() : "MOH Assigned Care Division";
+        txtClinicAreaHeader.setText(area);
+        txtClinicArea.setText("Assigned Area: " + area);
+
+        txtTotalPatients.setText(String.valueOf(data.getTotalPatients()));
+        txtTodayVisits.setText(String.valueOf(data.getUpcomingVisitsCount()));
+        txtVisitsStatLabel.setText("Upcoming Visits (" + data.getTodayVisits() + " Today)");
+        txtHighRisk.setText(String.valueOf(data.getHighRisk()));
+        txtExpectedDeliveries.setText(String.valueOf(data.getExpectedDeliveriesCount()));
+
+        long unread = data.getUnreadNotificationsCount();
+        if (unread > 0) {
+            txtMidwifeNotifBadge.setVisibility(View.VISIBLE);
+            txtMidwifeNotifBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+        } else {
+            txtMidwifeNotifBadge.setVisibility(View.GONE);
+        }
+
+        renderAttentionMothers(data.getMothersRequiringAttention());
+        renderUpcomingVisits(data.getUpcomingVisits());
+        renderRecentActivities(data.getRecentActivities());
+    }
+
+    private void renderAttentionMothers(List<Map<String, Object>> list) {
+        attentionContainer.removeAllViews();
+        if (list == null || list.isEmpty()) {
+            addEmptyRow(attentionContainer, "All assigned mothers are currently stable.");
+            return;
+        }
+        for (Map<String, Object> item : list) {
+            int motherId = intVal(item.get("mother_id"));
+            String name = strVal(item.get("name"), "Mother");
+            int week = intVal(item.get("current_week"));
+            String reason = strVal(item.get("reason"), "Attention required");
+
+            CardView card = createCard();
+            LinearLayout row = createCardRow(card);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(name + (week > 0 ? "  •  Week " + week : ""));
+            tvTitle.setTextColor(0xFF3D3045);
+            tvTitle.setTextSize(15);
+            tvTitle.setTypeface(null, Typeface.BOLD);
+            row.addView(tvTitle);
+
+            TextView tvReason = new TextView(this);
+            tvReason.setText(reason);
+            tvReason.setTextColor(0xFFE91E63);
+            tvReason.setTextSize(12);
+            tvReason.setTypeface(null, Typeface.BOLD);
+            tvReason.setPadding(0, dp(4), 0, 0);
+            row.addView(tvReason);
+
+            card.setOnClickListener(v -> {
+                if (motherId > 0) {
+                    Intent i = new Intent(this, MotherDetailActivity.class);
+                    i.putExtra("mother_id", motherId);
+                    startActivity(i);
+                }
+            });
+            attentionContainer.addView(card);
+        }
+    }
+
+    private void renderUpcomingVisits(List<Map<String, Object>> visits) {
+        upcomingVisitsContainer.removeAllViews();
+        if (visits == null || visits.isEmpty()) {
+            addEmptyRow(upcomingVisitsContainer, "No upcoming home visits scheduled.");
+            return;
+        }
+        for (Map<String, Object> v : visits) {
+            String name = strVal(v.get("patient_name"), "Mother");
+            String date = strVal(v.get("visit_date"), "");
+            String time = strVal(v.get("visit_time"), "");
+            String status = strVal(v.get("status"), "Scheduled");
+
+            CardView card = createCard();
+            LinearLayout row = createCardRow(card);
+
+            TextView tvName = new TextView(this);
+            tvName.setText(name);
+            tvName.setTextColor(0xFF3D3045);
+            tvName.setTextSize(15);
+            tvName.setTypeface(null, Typeface.BOLD);
+            row.addView(tvName);
+
+            TextView tvWhen = new TextView(this);
+            tvWhen.setText("Visit: " + date + (!time.isEmpty() ? " at " + time : "") + "  •  " + status);
+            tvWhen.setTextColor(0xFF985AB5);
+            tvWhen.setTextSize(12);
+            tvWhen.setPadding(0, dp(4), 0, 0);
+            row.addView(tvWhen);
+
+            card.setOnClickListener(view -> {
+                Intent i = new Intent(this, ScheduleVisitActivity.class);
+                i.putExtra("selected_patient", name);
+                startActivity(i);
+            });
+            upcomingVisitsContainer.addView(card);
+        }
+    }
+
+    private void renderRecentActivities(List<Map<String, Object>> activities) {
+        recentActivitiesContainer.removeAllViews();
+        if (activities == null || activities.isEmpty()) {
+            addEmptyRow(recentActivitiesContainer, "No recent maternal care activities recorded yet.");
+            return;
+        }
+        for (Map<String, Object> act : activities) {
+            int motherId = intVal(act.get("mother_id"));
+            String title = strVal(act.get("title"), "Activity");
+            String subtitle = strVal(act.get("subtitle"), "");
+            String date = strVal(act.get("date"), "");
+
+            CardView card = createCard();
+            LinearLayout row = createCardRow(card);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(title);
+            tvTitle.setTextColor(0xFF3D3045);
+            tvTitle.setTextSize(14);
+            tvTitle.setTypeface(null, Typeface.BOLD);
+            row.addView(tvTitle);
+
+            String meta = (subtitle.isEmpty() ? "" : subtitle + " • ") + date;
+            TextView tvSub = new TextView(this);
+            tvSub.setText(meta);
+            tvSub.setTextColor(0xFF756A7D);
+            tvSub.setTextSize(12);
+            tvSub.setPadding(0, dp(4), 0, 0);
+            row.addView(tvSub);
+
+            if (motherId > 0) {
+                card.setOnClickListener(v -> {
+                    Intent i = new Intent(this, MotherDetailActivity.class);
+                    i.putExtra("mother_id", motherId);
+                    startActivity(i);
+                });
+            }
+            recentActivitiesContainer.addView(card);
+        }
+    }
+
+    private CardView createCard() {
+        CardView card = new CardView(this);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, 0, 0, dp(10));
+        card.setLayoutParams(params);
+        card.setRadius(dp(18));
+        card.setCardElevation(dp(3));
+        card.setCardBackgroundColor(0xFFFFFFFF);
+        return card;
+    }
+
+    private LinearLayout createCardRow(CardView card) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundResource(R.drawable.white_card_background);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.addView(row);
+        return row;
+    }
+
+    private void addEmptyRow(LinearLayout container, String text) {
+        LinearLayout box = new LinearLayout(this);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, 0, 0, dp(8));
+        box.setLayoutParams(params);
+        box.setBackgroundResource(R.drawable.white_card_background);
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(0xFF756A7D);
+        tv.setTextSize(13);
+        box.addView(tv);
+        container.addView(box);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private String strVal(Object o, String def) {
+        if (o == null) return def;
+        String s = String.valueOf(o).trim();
+        return s.isEmpty() || "null".equalsIgnoreCase(s) ? def : s;
+    }
+
+    private int intVal(Object o) {
+        if (o instanceof Number) return ((Number) o).intValue();
+        try { return o != null ? Integer.parseInt(String.valueOf(o)) : 0; } catch (Exception e) { return 0; }
+    }
+
+    private boolean hasText(String s) {
+        return s != null && !s.trim().isEmpty() && !"null".equalsIgnoreCase(s.trim());
     }
 }

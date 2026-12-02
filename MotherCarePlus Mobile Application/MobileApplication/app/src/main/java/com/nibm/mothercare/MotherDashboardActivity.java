@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -66,11 +67,16 @@ public class MotherDashboardActivity extends AppCompatActivity {
 
     // Appointment
     private LinearLayout appointmentCard;
+    private TextView txtDoctorName;
+    private TextView txtAppointmentDate;
+    private String nextAppointmentType = "";
 
     // Services
     private LinearLayout btnMedication;
     private LinearLayout btnVaccination;
     private LinearLayout btnReports;
+    private LinearLayout btnReportSymptoms;
+    private LinearLayout btnAssignedMidwife;
     private LinearLayout btnFeedback;
     private LinearLayout btnDeliveryInfo;
     private LinearLayout btnEmergency;
@@ -143,6 +149,8 @@ public class MotherDashboardActivity extends AppCompatActivity {
         txtWeight.setText("-- kg");
         txtBloodPressure.setText("--");
         txtBloodSugar.setText("-- mg/dL");
+        txtDoctorName.setText("Checking appointments...");
+        txtAppointmentDate.setText("Tap to view or book an appointment");
 
         currentWaterLiters = 0.0;
         updateWaterText();
@@ -227,11 +235,15 @@ public class MotherDashboardActivity extends AppCompatActivity {
 
         // Appointment
         appointmentCard = findViewById(R.id.appointmentCard);
+        txtDoctorName = findViewById(R.id.txtDoctorName);
+        txtAppointmentDate = findViewById(R.id.txtAppointmentDate);
 
         // Services
         btnMedication = findViewById(R.id.btnMedication);
         btnVaccination = findViewById(R.id.btnVaccination);
         btnReports = findViewById(R.id.btnReports);
+        btnReportSymptoms = findViewById(R.id.btnReportSymptoms);
+        btnAssignedMidwife = findViewById(R.id.btnAssignedMidwife);
 
         btnFeedback = findViewById(R.id.btnFeedback);
         btnDeliveryInfo = findViewById(R.id.btnDeliveryInfo);
@@ -408,6 +420,9 @@ public class MotherDashboardActivity extends AppCompatActivity {
                         }
 
                         updateWaterText();
+
+                        // Next Appointment
+                        bindNextAppointment(id, body);
                     }
 
                     @Override
@@ -577,6 +592,110 @@ public class MotherDashboardActivity extends AppCompatActivity {
         return date;
     }
 
+    private String formatTime(String time) {
+        if (time == null || time.trim().isEmpty()) {
+            return "";
+        }
+        String trimmed = time.trim();
+        try {
+            SimpleDateFormat input = new SimpleDateFormat("HH:mm", Locale.US);
+            SimpleDateFormat output = new SimpleDateFormat("hh:mm a", Locale.getDefault());
+            Date parsed = input.parse(trimmed);
+            if (parsed != null) {
+                return output.format(parsed);
+            }
+        } catch (Exception ignored) {
+        }
+        return trimmed;
+    }
+
+    private void bindNextAppointment(int id, Map<String, Object> body) {
+        Object hasNextObj = body.get("hasNextAppointment");
+        if (hasNextObj instanceof Boolean) {
+            if ((Boolean) hasNextObj) {
+                String doctor = getStringValue(body, "nextAppointmentDoctor");
+                String date = getStringValue(body, "nextAppointmentDate");
+                String time = getStringValue(body, "nextAppointmentTime");
+                String status = getStringValue(body, "nextAppointmentStatus");
+                String type = getStringValue(body, "nextAppointmentType");
+
+                nextAppointmentType = type != null ? type : "DOCTOR";
+                txtDoctorName.setText(doctor != null ? doctor : "Upcoming Appointment");
+
+                String formattedDate = date != null ? formatDate(date) : "";
+                String formattedTime = time != null ? formatTime(time) : "";
+                StringBuilder details = new StringBuilder();
+                if (!formattedDate.isEmpty()) {
+                    details.append(formattedDate);
+                }
+                if (!formattedTime.isEmpty()) {
+                    if (details.length() > 0) details.append(" • ");
+                    details.append(formattedTime);
+                }
+                if (status != null && !status.isEmpty()) {
+                    if (details.length() > 0) details.append(" • ");
+                    details.append(status);
+                }
+                txtAppointmentDate.setText(details.length() > 0
+                        ? details.toString()
+                        : "Tap to view details");
+            } else {
+                nextAppointmentType = "";
+                txtDoctorName.setText("No upcoming appointments");
+                txtAppointmentDate.setText("Tap to schedule a doctor appointment");
+            }
+            return;
+        }
+        // Fallback when dashboard response does not include nextAppointment fields
+        fetchNextAppointmentFallback(id);
+    }
+
+    private void fetchNextAppointmentFallback(int id) {
+        RetrofitClient.getApiService().getAppointments(id).enqueue(new Callback<List<Appointment>>() {
+            @Override
+            public void onResponse(Call<List<Appointment>> call, Response<List<Appointment>> response) {
+                if (!response.isSuccessful() || response.body() == null || response.body().isEmpty()) {
+                    nextAppointmentType = "";
+                    txtDoctorName.setText("No upcoming appointments");
+                    txtAppointmentDate.setText("Tap to schedule a doctor appointment");
+                    return;
+                }
+                String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+                Appointment earliest = null;
+                for (Appointment a : response.body()) {
+                    if (a == null || a.getAppointmentDate() == null) continue;
+                    String st = a.getStatus();
+                    if ("Cancelled".equalsIgnoreCase(st) || "Completed".equalsIgnoreCase(st)) continue;
+                    if (a.getAppointmentDate().compareTo(today) < 0) continue;
+                    if (earliest == null || a.getAppointmentDate().compareTo(earliest.getAppointmentDate()) < 0) {
+                        earliest = a;
+                    }
+                }
+                if (earliest == null) {
+                    nextAppointmentType = "";
+                    txtDoctorName.setText("No upcoming appointments");
+                    txtAppointmentDate.setText("Tap to schedule a doctor appointment");
+                    return;
+                }
+                nextAppointmentType = "DOCTOR";
+                txtDoctorName.setText(earliest.getDoctorName());
+                String formattedDate = formatDate(earliest.getAppointmentDate());
+                String formattedTime = formatTime(earliest.getAppointmentTime());
+                String status = earliest.getStatus();
+                txtAppointmentDate.setText(formattedDate
+                        + (!formattedTime.isEmpty() ? " • " + formattedTime : "")
+                        + (!status.isEmpty() ? " • " + status : ""));
+            }
+
+            @Override
+            public void onFailure(Call<List<Appointment>> call, Throwable t) {
+                nextAppointmentType = "";
+                txtDoctorName.setText("No upcoming appointments");
+                txtAppointmentDate.setText("Tap to manage appointments");
+            }
+        });
+    }
+
 
     // -----------------------------------------
     // TRACKER LISTENERS
@@ -647,15 +766,12 @@ public class MotherDashboardActivity extends AppCompatActivity {
 
         // Appointment
         appointmentCard.setOnClickListener(v -> {
-
-            Intent intent = new Intent(
-                    this,
-                    AppointmentsActivity.class
-            );
-
+            Class<?> targetActivity = "HOME_VISIT".equalsIgnoreCase(nextAppointmentType)
+                    ? AssignedMidwifeActivity.class
+                    : AppointmentsActivity.class;
+            Intent intent = new Intent(this, targetActivity);
             intent.putExtra("user_id", userId);
             intent.putExtra("mother_id", motherId);
-
             startActivity(intent);
         });
 
@@ -743,6 +859,18 @@ public class MotherDashboardActivity extends AppCompatActivity {
         // Reports
         btnReports.setOnClickListener(v ->
                 openActivity(MedicalReportsActivity.class));
+
+        // Report Symptoms
+        if (btnReportSymptoms != null) {
+            btnReportSymptoms.setOnClickListener(v ->
+                    openActivity(ReportSymptomsActivity.class));
+        }
+
+        // Assigned Midwife
+        if (btnAssignedMidwife != null) {
+            btnAssignedMidwife.setOnClickListener(v ->
+                    openActivity(AssignedMidwifeActivity.class));
+        }
 
         // Nutrition Guide
         nutritionGuide.setOnClickListener(v -> {

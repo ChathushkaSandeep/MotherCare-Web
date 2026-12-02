@@ -21,6 +21,21 @@ public class MedicalReport {
     @SerializedName("uploadDate")
     private String uploadDate;
 
+    @SerializedName("description")
+    private String description;
+
+    @SerializedName("fileType")
+    private String fileType;
+
+    @SerializedName("fileSize")
+    private Long fileSize;
+
+    @SerializedName("originalFileName")
+    private String originalFileName;
+
+    @SerializedName("uploadedBy")
+    private String uploadedBy;
+
     public MedicalReport() {}
 
     public MedicalReport(int reportId, String reportTitle, String reportFile, String uploadDate) {
@@ -47,4 +62,19 @@ public class MedicalReport {
 
     public String getUploadDate() { return uploadDate; }
     public void setUploadDate(String uploadDate) { this.uploadDate = uploadDate; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
+    public String getFileType() { return fileType; }
+    public void setFileType(String fileType) { this.fileType = fileType; }
+
+    public Long getFileSize() { return fileSize; }
+    public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
+
+    public String getOriginalFileName() { return originalFileName; }
+    public void setOriginalFileName(String originalFileName) { this.originalFileName = originalFileName; }
+
+    public String getUploadedBy() { return uploadedBy; }
+    public void setUploadedBy(String uploadedBy) { this.uploadedBy = uploadedBy; }
 }

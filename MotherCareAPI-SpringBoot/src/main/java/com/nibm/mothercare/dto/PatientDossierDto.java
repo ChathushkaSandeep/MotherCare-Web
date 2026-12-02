@@ -13,6 +13,7 @@ public class PatientDossierDto {
     private List<MedicalReport> medicalReports;
     private List<Vaccination> vaccinations;
     private List<AppointmentDto> appointments;
+    private List<SymptomReport> symptomReports;
 
     public static class DiagnosisDetail {
         private Diagnosis diagnosis;
@@ -45,4 +46,6 @@ public class PatientDossierDto {
     public void setVaccinations(List<Vaccination> vaccinations) { this.vaccinations = vaccinations; }
     public List<AppointmentDto> getAppointments() { return appointments; }
     public void setAppointments(List<AppointmentDto> appointments) { this.appointments = appointments; }
+    public List<SymptomReport> getSymptomReports() { return symptomReports; }
+    public void setSymptomReports(List<SymptomReport> symptomReports) { this.symptomReports = symptomReports; }
 }

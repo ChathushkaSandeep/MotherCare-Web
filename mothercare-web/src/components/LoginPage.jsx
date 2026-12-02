@@ -208,6 +208,15 @@ export function LoginPage({ onLogin, onBackToHome }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Forgot password state
+  const [resetMode, setResetMode] = useState(false);
+  const [resetStep, setResetStep] = useState(1);
+  const [resetPhone, setResetPhone] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [resetNotice, setResetNotice] = useState('');
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -230,9 +239,70 @@ export function LoginPage({ onLogin, onBackToHome }) {
   };
 
   const fillDemo = (e, p) => {
+    setResetMode(false);
     setEmail(e);
     setPassword(p);
     setError('');
+  };
+
+  const openResetMode = () => {
+    setResetMode(true);
+    setResetStep(1);
+    setResetPhone('');
+    setResetOtp('');
+    setResetNewPassword('');
+    setResetConfirmPassword('');
+    setResetNotice('');
+    setError('');
+  };
+
+  const handleRequestResetCode = async (e) => {
+    e.preventDefault();
+    setError('');
+    setResetNotice('');
+    setLoading(true);
+    try {
+      const res = await api.forgotPassword(email.trim(), resetPhone.trim());
+      setResetStep(2);
+      if (res?.verificationCode) {
+        setResetOtp(res.verificationCode);
+        setResetNotice(`Verification code generated (expires in ${res.expiresInMinutes || 15} min): ${res.verificationCode}`);
+      } else {
+        setResetNotice(res?.message || 'Verification code generated. Enter the 6-digit code below.');
+      }
+      toast.success('Account Verified', 'Enter your verification code and new password.');
+    } catch (err) {
+      setError(err.message);
+      toast.error('Verification Failed', err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (resetNewPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.resetPassword(email.trim(), resetOtp.trim(), resetNewPassword);
+      toast.success('Password Reset', 'You can now sign in with your new password.');
+      setPassword('');
+      setResetMode(false);
+      setResetNotice('');
+    } catch (err) {
+      setError(err.message);
+      toast.error('Reset Failed', err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -299,10 +369,12 @@ export function LoginPage({ onLogin, onBackToHome }) {
                 <Sparkles size={13} /> Clinical Operations Portal
               </div>
               <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.85rem', fontWeight: 900, color: 'var(--slate-900)', margin: 0 }}>
-                Sign In
+                {resetMode ? 'Reset Password' : 'Sign In'}
               </h1>
               <p style={{ fontSize: '0.86rem', color: 'var(--slate-500)', marginTop: '0.35rem' }}>
-                Enter your staff credentials to access maternal dossiers, appointments, and triage alerts.
+                {resetMode
+                  ? 'Verify your staff email and registered phone number to set a new password.'
+                  : 'Enter your staff credentials to access maternal dossiers, appointments, and triage alerts.'}
               </p>
             </div>
 
@@ -312,6 +384,107 @@ export function LoginPage({ onLogin, onBackToHome }) {
               </div>
             )}
 
+            {resetMode ? (
+              <form className="login-form" onSubmit={resetStep === 1 ? handleRequestResetCode : handleResetPassword}>
+                {resetNotice && (
+                  <div style={{ background: '#f5f3ff', color: '#6b21a8', padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', marginBottom: '1.1rem', borderLeft: '3px solid #9333ea', fontWeight: 600 }}>
+                    {resetNotice}
+                  </div>
+                )}
+
+                <div className="field">
+                  <label>Registered Email *</label>
+                  <div style={{ position: 'relative' }}>
+                    <Mail size={16} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--slate-400)', pointerEvents: 'none' }} />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="e.g. doctor@mothercare.lk"
+                      style={{ paddingLeft: '2.5rem' }}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>Registered Phone Number *</label>
+                  <input
+                    type="tel"
+                    value={resetPhone}
+                    onChange={(e) => setResetPhone(e.target.value)}
+                    placeholder="e.g. 0772345678"
+                    required
+                  />
+                </div>
+
+                {resetStep === 2 && (
+                  <>
+                    <div className="field">
+                      <label>6-Digit Verification Code *</label>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={resetOtp}
+                        onChange={(e) => setResetOtp(e.target.value)}
+                        placeholder="Enter 6-digit code"
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label>New Password *</label>
+                      <input
+                        type="password"
+                        value={resetNewPassword}
+                        onChange={(e) => setResetNewPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Confirm New Password *</label>
+                      <input
+                        type="password"
+                        value={resetConfirmPassword}
+                        onChange={(e) => setResetConfirmPassword(e.target.value)}
+                        placeholder="Re-enter new password"
+                        required
+                      />
+                    </div>
+                  </>
+                )}
+
+                <button className="btn-login" type="submit" disabled={loading}>
+                  {loading ? <RefreshCw size={17} style={{ animation: 'spin 1s linear infinite' }} /> : <ShieldCheck size={17} />}
+                  {loading
+                    ? 'Processing...'
+                    : resetStep === 1
+                      ? 'Verify & Get Reset Code'
+                      : 'Reset Password'}
+                  {!loading && <ArrowRight size={16} />}
+                </button>
+
+                <div style={{ marginTop: '0.9rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setResetMode(false); setError(''); }}
+                    style={{ background: 'none', border: 'none', color: 'var(--rose-600)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    ← Back to Sign In
+                  </button>
+                  {resetStep === 2 && (
+                    <button
+                      type="button"
+                      onClick={handleRequestResetCode}
+                      disabled={loading}
+                      style={{ background: 'none', border: 'none', color: 'var(--slate-600)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Resend Code
+                    </button>
+                  )}
+                </div>
+              </form>
+            ) : (
             <form className="login-form" onSubmit={handleSubmit}>
               <div className="field">
                 <label>Staff Email *</label>
@@ -363,7 +536,13 @@ export function LoginPage({ onLogin, onBackToHome }) {
                   />
                   Remember this device
                 </label>
-                <span style={{ fontSize: '0.72rem', color: 'var(--slate-400)' }}>TLS Encrypted</span>
+                <button
+                  type="button"
+                  onClick={openResetMode}
+                  style={{ background: 'none', border: 'none', color: 'var(--rose-600)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                >
+                  Forgot Password?
+                </button>
               </div>
 
               <button className="btn-login" type="submit" disabled={loading}>
@@ -372,6 +551,7 @@ export function LoginPage({ onLogin, onBackToHome }) {
                 {!loading && <ArrowRight size={16} />}
               </button>
             </form>
+            )}
 
             <div className="demo-account-box">
               <p>Instant One-Click Demo Access:</p>

@@ -9,6 +9,13 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <application
         android:name=".MyApplication"
@@ -72,6 +79,43 @@
             android:name=".MedicalReportsActivity"
             android:exported="false" />
         <activity
+            android:name=".UploadMedicalReportActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ReportSymptomsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".AssignedMidwifeActivity"
+            android:exported="false" />
+        <activity
+            android:name=".MidwifeSymptomsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".MotherDetailActivity"
+            android:exported="false" />
+        <activity
+            android:name=".PregnancyProgressActivity"
+            android:exported="false" />
+        <activity
+            android:name=".MidwifeHealthRecordsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".MidwifeDeliveriesActivity"
+            android:exported="false" />
+        <activity
+            android:name=".MidwifeNotificationsActivity"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <activity
             android:name=".BabyGrowthActivity"
             android:exported="false" />
         <activity
@@ -103,6 +147,11 @@
             android:exported="false" />
         <activity
             android:name=".LoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MotherCare.Login"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ForgotPasswordActivity"
             android:exported="false"
             android:theme="@style/Theme.MotherCare.Login"
             android:windowSoftInputMode="adjustResize" />

@@ -16,7 +16,7 @@
         android:paddingStart="20dp"
         android:paddingTop="14dp"
         android:paddingEnd="20dp"
-        android:paddingBottom="16dp">
+        android:paddingBottom="14dp">
 
         <ImageView
             android:id="@+id/btnBack"
@@ -42,7 +42,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.05"
-                android:text="MOH CLINIC REGISTER 📋"
+                android:text="MOH CLINIC REGISTER"
                 android:textColor="#756A7D"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -73,38 +73,112 @@
             android:paddingEnd="18dp"
             android:paddingBottom="24dp">
 
-            <!-- Search Bar -->
             <EditText
                 android:id="@+id/edtSearch"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="4dp"
                 android:background="@drawable/login_field_bg"
-                android:hint="🔍 Search mother by name or phone..."
+                android:hint="Search mother by name, phone, or area..."
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:textColor="#3D3045"
                 android:textColorHint="#A098A6"
                 android:textSize="14sp" />
 
+            <!-- Filter Chips Row -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/chipAll"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/btn_primary_purple"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="All"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/chipHighRisk"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/quick_action_background"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="High Risk"
+                        android:textAllCaps="false"
+                        android:textColor="#3D3045"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/chipThirdTrimester"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/quick_action_background"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="3rd Trimester"
+                        android:textAllCaps="false"
+                        android:textColor="#3D3045"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/chipDueSoon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:background="@drawable/quick_action_background"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Due Soon"
+                        android:textAllCaps="false"
+                        android:textColor="#3D3045"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
             <TextView
                 android:id="@+id/txtPatientCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="14dp"
                 android:layout_marginBottom="10dp"
                 android:text="Active Patient Register"
                 android:textColor="#3D3045"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <!-- Dynamic Patients Container for Real Database Rows -->
+            <ProgressBar
+                android:id="@+id/progressPatients"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/patientsListContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

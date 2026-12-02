@@ -578,7 +578,7 @@
                         android:id="@+id/txtDoctorName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Dr. Sarah Fernando (MOH Clinic)"
+                        android:text="Checking appointments..."
                         android:textColor="#3D3045"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -588,7 +588,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="12 October 2026 • 10:30 AM"
+                        android:text="Tap to view or book an appointment"
                         android:textColor="#756A7D"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -777,6 +777,76 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- SYMPTOMS AND ASSIGNED MIDWIFE -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="20dp"
+                android:orientation="horizontal">
+
+                <!-- REPORT SYMPTOMS -->
+                <LinearLayout
+                    android:id="@+id/btnReportSymptoms"
+                    android:layout_width="0dp"
+                    android:layout_height="100dp"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/quick_action_background"
+                    android:elevation="2dp"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:contentDescription="Report Symptoms"
+                        android:src="@drawable/ic_health"
+                        android:tint="#985AB5" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="Report Symptoms"
+                        android:textColor="#4A3A50"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- ASSIGNED MIDWIFE -->
+                <LinearLayout
+                    android:id="@+id/btnAssignedMidwife"
+                    android:layout_width="0dp"
+                    android:layout_height="100dp"
+                    android:layout_marginStart="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/quick_action_background"
+                    android:elevation="2dp"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:contentDescription="My Midwife"
+                        android:src="@drawable/ic_person"
+                        android:tint="#985AB5" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="My Midwife"
+                        android:textColor="#4A3A50"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- FEEDBACK AND DELIVERY INFO -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -906,7 +976,8 @@
             <LinearLayout
                 android:id="@+id/btnEmergency"
                 android:layout_width="match_parent"
-                android:layout_height="72dp"
+                android:layout_height="wrap_content"
+                android:minHeight="72dp"
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginEnd="20dp"
