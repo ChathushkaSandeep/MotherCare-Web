@@ -98,12 +98,7 @@ public class AccessControlService {
         return status == null || (!"Inactive".equalsIgnoreCase(status) && !"Removed".equalsIgnoreCase(status));
     }
 
-    /**
-     * Verifies whether the currently authenticated user can read a mother's private records.
-     * - MOTHER: only their own motherId
-     * - MIDWIFE: only mothers actively assigned to them
-     * - DOCTOR / ADMIN: allowed
-     */
+    // Check if logged in user can view this mother's records
     public void verifyMotherReadAccess(int targetMotherId) {
         if (hasRole("ADMIN") || hasRole("DOCTOR")) {
             return;
@@ -128,9 +123,7 @@ public class AccessControlService {
         throw new AccessDeniedException("Access denied");
     }
 
-    /**
-     * Verifies that the authenticated mother owns targetMotherId (or Admin/Doctor if permitted).
-     */
+    // Check if logged in mother owns this record
     public void verifyMotherSelfOrClinicalWrite(int targetMotherId, boolean allowClinical) {
         if (allowClinical && (hasRole("ADMIN") || hasRole("DOCTOR"))) {
             return;

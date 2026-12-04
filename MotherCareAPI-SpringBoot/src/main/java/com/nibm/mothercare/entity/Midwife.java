@@ -39,7 +39,7 @@ public class Midwife {
     private User user;
 
 
-    // ─── Getters ───────────────────────────────────────────────────────────────
+    // Getters
 
     public Integer getMidwifeId() {
         return midwifeId;
@@ -74,7 +74,7 @@ public class Midwife {
     }
 
 
-    // ─── Setters ───────────────────────────────────────────────────────────────
+    // Setters
 
     public void setName(String name) {
         this.name = name;

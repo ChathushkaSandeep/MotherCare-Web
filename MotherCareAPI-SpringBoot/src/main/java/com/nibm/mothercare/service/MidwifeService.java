@@ -88,11 +88,12 @@ public class MidwifeService {
         throw new AccessDeniedException("Midwife account could not be resolved");
     }
 
+    // Build midwife dashboard summary
     public DashboardResponse getDashboard(Integer optionalUserId) {
         Midwife midwife = resolveMidwife(optionalUserId);
         int midwifeId = midwife.getMidwifeId();
 
-        // Sync automated notifications (assignments, upcoming visits, approaching deliveries)
+        // Generate alerts for visits and due dates
         midwifeNotificationService.syncAndGetNotifications(midwifeId);
 
         List<MotherAssignment> activeAssignments = assignmentRepository.findByMidwifeId(midwifeId).stream()
@@ -230,7 +231,7 @@ public class MidwifeService {
             }
         }
 
-        // Add recent pregnancy progress updates to recentActivities
+        // Add recent progress updates to activity feed
         List<PregnancyProgress> recentProg = progressRepository.findByMidwifeIdOrderByCreatedAtDescProgressIdDesc(midwifeId);
         for (int i = 0; i < Math.min(3, recentProg.size()); i++) {
             PregnancyProgress pp = recentProg.get(i);
@@ -265,6 +266,7 @@ public class MidwifeService {
         return res;
     }
 
+    // Get all mothers assigned to midwife
     public List<Map<String, Object>> getAssignedPatients(Integer optionalUserId) {
         Midwife midwife = resolveMidwife(optionalUserId);
         List<MotherAssignment> assignments = assignmentRepository.findByMidwifeId(midwife.getMidwifeId()).stream()
@@ -409,6 +411,7 @@ public class MidwifeService {
     }
 
     @Transactional
+    // Save pregnancy progress and health vitals
     public Map<String, Object> addPregnancyProgress(int motherId, Map<String, Object> body) {
         accessControlService.verifyMotherReadAccess(motherId);
         Midwife midwife = resolveMidwife(null);
@@ -453,7 +456,7 @@ public class MidwifeService {
         progress.setCreatedAt(LocalDateTime.now().format(TS_FMT));
         PregnancyProgress saved = progressRepository.save(progress);
 
-        // Keep HealthRecord in sync so Mother Dashboard & Doctor Dossier see latest vitals
+        // Also save latest vitals to health records
         if (!bloodPressure.isEmpty() || weight != null || bloodSugar != null || !observations.isEmpty()) {
             HealthRecord hr = new HealthRecord();
             hr.setPregnancyId(pregnancy.getPregnancyId());
@@ -580,6 +583,7 @@ public class MidwifeService {
         return homeVisitRepository.save(existing);
     }
 
+    // Get delivery dates for assigned mothers
     public List<Map<String, Object>> getExpectedDeliveries(Integer optionalUserId) {
         List<Map<String, Object>> patients = getAssignedPatients(optionalUserId);
         patients.sort((a, b) -> {
@@ -619,6 +623,7 @@ public class MidwifeService {
     }
 
     @Transactional
+    // Save advice from midwife to mother
     public HealthAdvice createHealthAdvice(Map<String, Object> body) {
         Midwife midwife = resolveMidwife(null);
         Integer motherId = parseInteger(body.get("motherId"));
@@ -680,6 +685,7 @@ public class MidwifeService {
         return healthAdviceRepository.findByMotherIdOrMotherIdIsNullOrderByAdviceIdDesc(motherId);
     }
 
+    // Load all health records for mother
     public Map<String, Object> getHealthRecordsSummary(int motherId) {
         accessControlService.verifyMotherReadAccess(motherId);
         PregnantMother mother = motherRepository.findById(motherId)

@@ -7,9 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Response DTO for GET /api/midwife/dashboard.
- */
+// Dashboard response data
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class DashboardResponse {
 

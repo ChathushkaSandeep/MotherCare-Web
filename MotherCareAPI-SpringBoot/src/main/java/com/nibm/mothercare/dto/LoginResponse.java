@@ -2,10 +2,7 @@ package com.nibm.mothercare.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-/**
- * Response DTO for POST /api/auth/login.
- * Matches PHP output: { "success": true/false, "message": "...", "user": { ... } }
- */
+// Login response data
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class LoginResponse {
 

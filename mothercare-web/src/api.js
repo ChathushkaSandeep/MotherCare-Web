@@ -84,7 +84,8 @@ async function request(url, options = {}, mockFallback = null) {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
-    const token = localStorage.getItem('mc_token');
+    const isPublicAuthUrl = url.startsWith('/auth/');
+    const token = isPublicAuthUrl ? null : localStorage.getItem('mc_token');
 
     const res = await fetch(`${BASE}${url}`, {
       headers: {
@@ -130,6 +131,7 @@ export const api = {
 
   // ─── AUTH ───
   login: async (email, password) => {
+    localStorage.removeItem('mc_token');
     const res = await request('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),

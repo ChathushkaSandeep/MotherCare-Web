@@ -83,7 +83,7 @@ public class AdminService {
         return sb.toString();
     }
 
-    // ─── Doctors ──────────────────────────────────────────────────────────
+    // Doctors
 
     public List<Doctor> getAllDoctors() {
         return doctorRepository.findAll();
@@ -159,7 +159,7 @@ public class AdminService {
         });
     }
 
-    // ─── Midwives ─────────────────────────────────────────────────────────
+    // Midwives
 
     public List<Midwife> getAllMidwives() {
         return midwifeRepository.findAll();
@@ -236,7 +236,7 @@ public class AdminService {
         });
     }
 
-    // ─── Mothers ──────────────────────────────────────────────────────────
+    // Mothers
 
     public List<MotherDto> getAllMothers() {
         List<PregnantMother> mothers = motherRepository.findAll();
@@ -397,7 +397,7 @@ public class AdminService {
         midwifeNotificationService.notifyNewAssignment(midwifeId, motherId, motherName);
     }
 
-    // ─── Appointments ─────────────────────────────────────────────────────
+    // Appointments
 
     public List<AppointmentDto> getAllAppointments() {
         List<Appointment> list = appointmentRepository.findAllByOrderByAppointmentDateDescAppointmentTimeDesc();

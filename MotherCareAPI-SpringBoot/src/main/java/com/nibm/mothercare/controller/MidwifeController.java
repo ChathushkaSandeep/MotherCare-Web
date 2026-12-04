@@ -18,10 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Controller handling Midwife endpoints.
- * Endpoint: /api/midwife
- */
+// Midwife REST API endpoints
 @RestController
 @RequestMapping("/api/midwife")
 public class MidwifeController {
@@ -42,6 +39,7 @@ public class MidwifeController {
         this.accessControlService = accessControlService;
     }
 
+    // Midwife dashboard stats
     @GetMapping("/dashboard")
     public ResponseEntity<DashboardResponse> getDashboard(@RequestParam(value = "user_id", required = false) Integer userId) {
         DashboardResponse response = midwifeService.getDashboard(userId);
@@ -58,6 +56,7 @@ public class MidwifeController {
         return ResponseEntity.ok(midwifeService.updateMidwifeProfile(body));
     }
 
+    // Assigned mothers list
     @GetMapping("/patients")
     public ResponseEntity<List<Map<String, Object>>> getAssignedPatients(
             @RequestParam(value = "user_id", required = false) Integer userId) {
@@ -80,6 +79,7 @@ public class MidwifeController {
         return ResponseEntity.ok(midwifeService.getPregnancyProgress(motherId));
     }
 
+    // Save pregnancy progress update
     @PostMapping("/patients/{motherId}/pregnancy-progress")
     public ResponseEntity<Map<String, Object>> addPregnancyProgress(
             @PathVariable int motherId,
@@ -97,6 +97,7 @@ public class MidwifeController {
         return ResponseEntity.ok(midwifeService.getVisitsForMother(motherId));
     }
 
+    // Record home visit
     @PostMapping("/visits")
     public ResponseEntity<?> recordVisit(
             @RequestParam int assignmentId,
@@ -173,6 +174,7 @@ public class MidwifeController {
         return ResponseEntity.ok(Map.of("success", true, "message", "Pregnancy progress updated"));
     }
 
+    // Expected delivery dates
     @GetMapping("/deliveries")
     public ResponseEntity<List<Map<String, Object>>> getExpectedDeliveries(
             @RequestParam(value = "user_id", required = false) Integer userId) {
@@ -198,11 +200,13 @@ public class MidwifeController {
         return ResponseEntity.ok(midwifeService.getMidwifeHealthAdvice(motherId));
     }
 
+    // Add health advice
     @PostMapping("/health-advice")
     public ResponseEntity<HealthAdvice> postHealthAdvice(@RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(midwifeService.createHealthAdvice(body));
     }
 
+    // Midwife notifications
     @GetMapping("/notifications")
     public ResponseEntity<List<MidwifeNotification>> getNotifications() {
         Midwife midwife = midwifeService.resolveMidwife(null);

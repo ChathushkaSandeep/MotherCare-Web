@@ -46,7 +46,7 @@ public class PregnantMother {
     private User user;
 
 
-    // ─── Getters ───────────────────────────────────────────────────────────────
+    // Getters
 
     public Integer getMotherId() {
         return motherId;
@@ -85,7 +85,7 @@ public class PregnantMother {
     }
 
 
-    // ─── Setters ───────────────────────────────────────────────────────────────
+    // Setters
 
     public void setName(String name) {
         this.name = name;

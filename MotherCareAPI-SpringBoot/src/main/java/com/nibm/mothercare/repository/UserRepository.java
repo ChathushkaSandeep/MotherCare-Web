@@ -6,16 +6,10 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-/**
- * Repository for the `user` table.
- * Replaces: SELECT * FROM user WHERE email = ? (login.php)
- */
+// User table repository
 @Repository
 public interface UserRepository extends JpaRepository<User, Integer> {
 
-    /**
-     * Find a user by email address (used during login).
-     * Equivalent to: SELECT * FROM `user` WHERE email = ? LIMIT 1
-     */
+    // Find user by email for login
     Optional<User> findByEmail(String email);
 }

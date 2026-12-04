@@ -17,5 +17,7 @@
         <item name="windowNoTitle">true</item>
         <item name="colorControlActivated">@color/mothercare_purple</item>
         <item name="colorControlHighlight">@color/button_ripple</item>
+        <item name="android:datePickerDialogTheme">@style/DatePickerTheme</item>
+        <item name="android:timePickerDialogTheme">@style/DatePickerTheme</item>
     </style>
 </resources>

@@ -40,7 +40,7 @@ public class Doctor {
     private User user;
 
 
-    // ─── Getters ───────────────────────────────────────────────────────────────
+    // Getters
 
     public Integer getDoctorId() {
         return doctorId;
@@ -71,7 +71,7 @@ public class Doctor {
     }
 
 
-    // ─── Setters ───────────────────────────────────────────────────────────────
+    // Setters
 
     public void setName(String name) {
         this.name = name;

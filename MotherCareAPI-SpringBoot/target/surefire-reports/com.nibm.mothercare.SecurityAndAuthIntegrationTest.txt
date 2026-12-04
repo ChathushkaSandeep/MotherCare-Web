@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.nibm.mothercare.SecurityAndAuthIntegrationTest
 -------------------------------------------------------------------------------
-Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.409 s -- in com.nibm.mothercare.SecurityAndAuthIntegrationTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.491 s -- in com.nibm.mothercare.SecurityAndAuthIntegrationTest

@@ -13,14 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
-/**
- * Controller handling authentication endpoints.
- *
- * Endpoints:
- *   POST /api/auth/login
- *   POST /api/auth/forgot-password
- *   POST /api/auth/reset-password
- */
+// Login and password reset endpoints
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {

@@ -15,7 +15,7 @@
         <item name="android:textColor">@color/mothercare_purple</item>
         <item name="android:textStyle">bold</item>
     </style>
-    <!-- Shared quick‑action style for buttons (e.g., Feedback, Delivery) -->
+    <!-- Quick action button style -->
     <style name="QuickActionButton" parent="Widget.AppCompat.Button">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">100dp</item>

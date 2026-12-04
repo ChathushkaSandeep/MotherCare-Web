@@ -292,7 +292,7 @@ public class DoctorService {
         return dossier;
     }
 
-    // ─── Diagnosis & Prescription ──────────────────────────────────────────
+    // Diagnosis and prescription
 
     @Transactional
     public PatientDossierDto.DiagnosisDetail createDiagnosis(DiagnosisRequest req) {
@@ -357,7 +357,7 @@ public class DoctorService {
         });
     }
 
-    // ─── Medical Reports ──────────────────────────────────────────────────
+    // Medical reports
 
     public List<MedicalReport> getMedicalReports(Integer motherId, Integer doctorId) {
         if (motherId != null) {
@@ -381,7 +381,7 @@ public class DoctorService {
         medicalReportRepository.deleteById(reportId);
     }
 
-    // ─── Health Progress Monitoring ───────────────────────────────────────
+    // Health progress
 
     @Transactional
     public HealthRecord addHealthRecord(HealthRecord record) {
@@ -393,7 +393,35 @@ public class DoctorService {
 
     @Transactional
     public BabyGrowth addBabyGrowth(BabyGrowth growth) {
-        return babyGrowthRepository.save(growth);
+        BabyGrowth saved = babyGrowthRepository.save(growth);
+        if (saved.getPregnancyId() != null) {
+            pregnancyRepository.findById(saved.getPregnancyId()).ifPresent(pregnancy -> {
+                if (saved.getWeek() != null && saved.getWeek() >= 1 && saved.getWeek() <= 42
+                        && (pregnancy.getCurrentWeek() == null || saved.getWeek() > pregnancy.getCurrentWeek())) {
+                    pregnancy.setCurrentWeek(saved.getWeek());
+                    pregnancyRepository.save(pregnancy);
+                }
+                StringBuilder summary = new StringBuilder();
+                if (saved.getWeek() != null) {
+                    summary.append("Week ").append(saved.getWeek()).append(" milestone recorded");
+                } else {
+                    summary.append("New baby growth milestone recorded");
+                }
+                if (saved.getWeight() != null && saved.getWeight() > 0) {
+                    summary.append(" • Weight: ").append(String.format(Locale.US, "%.0f g", saved.getWeight()));
+                }
+                if (saved.getLength() != null && saved.getLength() > 0) {
+                    summary.append(" • Length: ").append(String.format(Locale.US, "%.1f cm", saved.getLength()));
+                }
+                createNotificationForMother(
+                        pregnancy.getMotherId(),
+                        "Baby Growth Updated",
+                        summary.toString(),
+                        "BABY_GROWTH"
+                );
+            });
+        }
+        return saved;
     }
 
     @Transactional
@@ -423,7 +451,7 @@ public class DoctorService {
         notificationRepository.save(n);
     }
 
-    // ─── Healthcare Notifications ─────────────────────────────────────────
+    // Notifications
 
     @Transactional
     public Notification sendNotification(Notification notification) {
@@ -436,7 +464,7 @@ public class DoctorService {
         return notificationRepository.save(notification);
     }
 
-    // ─── Doctor Profile ───────────────────────────────────────────────────
+    // Doctor profile
 
     public Optional<Doctor> getDoctorProfile(Integer doctorId) {
         return doctorRepository.findById(doctorId);

@@ -12,9 +12,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Service for generating and validating HMAC-SHA256 JWT access tokens.
- */
+// JWT token generation and validation
 @Service
 public class JwtService {
 

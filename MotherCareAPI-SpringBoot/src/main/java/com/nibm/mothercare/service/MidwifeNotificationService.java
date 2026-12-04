@@ -103,7 +103,7 @@ public class MidwifeNotificationService {
         LocalDate today = LocalDate.now();
         String nowStr = LocalDateTime.now().format(TS_FMT);
 
-        // 1. Ensure assignment notification exists for each active assignment
+        // Check assignment alerts
         for (MotherAssignment ma : activeAssignments) {
             PregnantMother mother = motherMap.get(ma.getMotherId());
             if (mother == null) continue;
@@ -122,7 +122,7 @@ public class MidwifeNotificationService {
                 notificationRepository.save(n);
             }
 
-            // 2. Approaching Expected Delivery alerts (<= 14 days or >= 37 weeks)
+            // Check delivery due soon alerts
             Optional<Pregnancy> pregOpt = pregnancyRepository.findByMotherId(mother.getMotherId());
             if (pregOpt.isPresent()) {
                 Pregnancy p = pregOpt.get();
@@ -154,7 +154,7 @@ public class MidwifeNotificationService {
             }
         }
 
-        // 3. Upcoming home visits (today through next 3 days)
+        // Check upcoming visit reminders
         List<Integer> assignmentIds = activeAssignments.stream()
                 .map(MotherAssignment::getAssignmentId)
                 .toList();

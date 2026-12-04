@@ -105,7 +105,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Mrs. Anoma Rathnayake"
+                        android:text="Midwife Officer"
                         android:textColor="#3D3045"
                         android:textSize="20sp"
                         android:textStyle="bold" />
@@ -115,18 +115,10 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Public Health Midwife (PHM) • Galle MOH Division"
+                        android:text="Public Health Midwife (PHM)"
                         android:textColor="#985AB5"
                         android:textSize="13sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="SLMC Reg No: PHM/2018/4892"
-                        android:textColor="#756A7D"
-                        android:textSize="12sp" />
 
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
@@ -167,7 +159,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="1,256"
+                            android:text="--"
                             android:textColor="#985AB5"
                             android:textSize="20sp"
                             android:textStyle="bold" />
@@ -203,7 +195,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="3"
+                            android:text="--"
                             android:textColor="#E74C3C"
                             android:textSize="20sp"
                             android:textStyle="bold" />

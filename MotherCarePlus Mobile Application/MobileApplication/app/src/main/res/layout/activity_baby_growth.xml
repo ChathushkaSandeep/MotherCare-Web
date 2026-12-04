@@ -101,18 +101,20 @@
                     android:padding="20dp">
 
                     <TextView
+                        android:id="@+id/txtGrowthHeroWeek"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Current Week: Week 28"
+                        android:text="Baby Growth Summary"
                         android:textColor="#FFFFFF"
                         android:textSize="20sp"
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/txtGrowthHeroNote"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Baby size is comparable to a large Eggplant 🍆"
+                        android:text="Loading fetal growth records..."
                         android:textColor="#F3E8F7"
                         android:textSize="14sp" />
 
@@ -132,15 +134,16 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Estimated Weight"
+                                android:text="Recorded Weight"
                                 android:textColor="#E4CCE8"
                                 android:textSize="11sp" />
 
                             <TextView
+                                android:id="@+id/txtGrowthHeroWeight"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="~1.1 kg"
+                                android:text="-- g"
                                 android:textColor="#FFFFFF"
                                 android:textSize="16sp"
                                 android:textStyle="bold" />
@@ -155,15 +158,16 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Estimated Length"
+                                android:text="Recorded Length"
                                 android:textColor="#E4CCE8"
                                 android:textSize="11sp" />
 
                             <TextView
+                                android:id="@+id/txtGrowthHeroLength"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="~37.6 cm"
+                                android:text="-- cm"
                                 android:textColor="#FFFFFF"
                                 android:textSize="16sp"
                                 android:textStyle="bold" />

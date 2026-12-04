@@ -12,9 +12,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Global exception handler returning consistent, structured JSON error responses.
- */
+// Global API error handler
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 

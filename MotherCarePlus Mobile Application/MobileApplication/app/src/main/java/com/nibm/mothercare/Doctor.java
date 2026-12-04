@@ -30,7 +30,9 @@ public class Doctor {
     public int getDoctorId() { return doctorId; }
     public void setDoctorId(int doctorId) { this.doctorId = doctorId; }
 
-    public String getName() { return name != null ? name : "Dr. Sarah Fernando"; }
+    public String getName() {
+        return name != null && !name.trim().isEmpty() ? name : "Assigned Doctor";
+    }
     public void setName(String name) { this.name = name; }
 
     public String getEmail() { return email; }

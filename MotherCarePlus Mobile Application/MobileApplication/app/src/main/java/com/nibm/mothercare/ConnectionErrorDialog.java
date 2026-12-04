@@ -10,28 +10,14 @@ import android.view.Window;
 import android.widget.Button;
 import android.widget.TextView;
 
-/**
- * ConnectionErrorDialog
- * ---------------------
- * A reusable dialog that shows a friendly "Connection Failed" error message
- * with a Retry button and a Cancel button.
- *
- * Usage:
- *   ConnectionErrorDialog.show(context, errorMessage, () -> yourRetryLogic());
- */
+// Dialog to show connection error with retry option
 public class ConnectionErrorDialog {
 
     public interface RetryListener {
         void onRetry();
     }
 
-    /**
-     * Show the connection-failed dialog.
-     *
-     * @param context  The calling Activity context.
-     * @param message  The technical error message (may be null).
-     * @param listener Callback invoked when the user taps "Retry".
-     */
+    // Show connection failed dialog
     public static void show(Context context, String message, RetryListener listener) {
 
         Dialog dialog = new Dialog(context);

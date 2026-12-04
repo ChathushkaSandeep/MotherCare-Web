@@ -12,7 +12,7 @@
         android:orientation="vertical"
         android:padding="12dp">
 
-        <!-- Header – medicine name + toggle -->
+        <!-- Medicine name and toggle -->
         <LinearLayout
             android:id="@+id/header"
             android:layout_width="match_parent"

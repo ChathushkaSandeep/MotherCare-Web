@@ -3,13 +3,7 @@ package com.nibm.mothercare.entity;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
-/**
- * JPA Entity mapping to the `user` table in mothercare_db.
- *
- * Columns:
- *   user_id, name, email, password, phone, address,
- *   date_of_birth, role, created_at
- */
+// User table entity
 @Entity
 @Table(name = "user")
 public class User {
@@ -45,7 +39,7 @@ public class User {
     private String createdAt;
 
 
-    // ─── Getters ───────────────────────────────────────────────────────────────
+    // Getters
 
     public Integer getUserId() {
         return userId;
@@ -84,7 +78,7 @@ public class User {
     }
 
 
-    // ─── Setters ───────────────────────────────────────────────────────────────
+    // Setters
 
     public void setName(String name) {
         this.name = name;

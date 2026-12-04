@@ -1,5 +1,20 @@
 package com.nibm.mothercare;
 
+import com.nibm.mothercare.midwife.MidwifeDashboardResponse;
+import com.nibm.mothercare.midwife.MidwifeNotificationItem;
+import com.nibm.mothercare.midwife.MotherRegistrationRequest;
+import com.nibm.mothercare.midwife.Visit;
+import com.nibm.mothercare.pregnantmother.Appointment;
+import com.nibm.mothercare.pregnantmother.AssignedMidwifeResponse;
+import com.nibm.mothercare.pregnantmother.BabyGrowth;
+import com.nibm.mothercare.pregnantmother.DeliveryInfo;
+import com.nibm.mothercare.pregnantmother.Feedback;
+import com.nibm.mothercare.pregnantmother.MedicalReport;
+import com.nibm.mothercare.pregnantmother.NotificationItem;
+import com.nibm.mothercare.pregnantmother.PregnantMother;
+import com.nibm.mothercare.pregnantmother.Reminder;
+import com.nibm.mothercare.pregnantmother.Vaccination;
+
 import java.util.List;
 import java.util.Map;
 
@@ -20,30 +35,30 @@ import retrofit2.http.DELETE;
 
 public interface ApiService {
 
-    // -------------------- Nutrition Guide --------------------
+    // Nutrition Guide
 
     @GET("api/nutrition/guide")
     Call<ResponseBody> getNutritionGuide();
 
 
-    // -------------------- Exercise Guide --------------------
+    // Exercise Guide
 
     @GET("api/exercise/guide")
     Call<ResponseBody> getExerciseGuide();
 
 
-    // -------------------- Emergency SOS --------------------
+    // Emergency SOS
 
-    // No server call – handled locally via SMS/Push
+    // No server call - handled locally
 
 
-    // -------------------- Feedback --------------------
+    // Feedback
 
     @POST("api/feedback")
     Call<ResponseBody> submitFeedback(@Body Feedback feedback);
 
 
-    // -------------------- Health Advice (Midwife & Mother) --------------------
+    // Health Advice (Midwife & Mother)
 
     @GET("api/midwife/health-advice")
     Call<List<HealthAdvice>> getHealthAdvice();
@@ -61,7 +76,7 @@ public interface ApiService {
     Call<List<HealthAdvice>> getMotherHealthAdvice(@Path("motherId") int motherId);
 
 
-    // -------------------- Delivery Monitoring --------------------
+    //  Delivery Monitoring
 
     @GET("api/mothers/{id}/delivery")
     Call<DeliveryInfo> getDeliveryInfo(
@@ -69,7 +84,7 @@ public interface ApiService {
     );
 
 
-    // -------------------- Home Visit Management --------------------
+    //  Home Visit Management
 
     @GET("api/midwife/visits/{midwifeId}")
     Call<List<Visit>> getVisits(
@@ -89,7 +104,7 @@ public interface ApiService {
     );
 
 
-    // -------------------- Health Records Update (Midwife) --------------------
+    //  Health Records Update (Midwife)
 
     @PUT("api/mothers/{motherId}/health-records/{recordId}")
     Call<ResponseBody> updateHealthRecord(
@@ -99,7 +114,7 @@ public interface ApiService {
     );
 
 
-    // ================== AUTHENTICATION ==================
+    // AUTHENTICATION
 
     @POST("api/auth/login")
     Call<LoginResponse> login(@Body LoginRequest request);
@@ -116,7 +131,7 @@ public interface ApiService {
     );
 
 
-    // ================== MIDWIFE ==================
+    // MIDWIFE
 
     @GET("api/midwife/dashboard")
     Call<MidwifeDashboardResponse> getMidwifeDashboard(
@@ -214,7 +229,7 @@ public interface ApiService {
     Call<Map<String, Object>> markAllMidwifeNotificationsRead();
 
 
-    // ================== MOTHER DASHBOARD ==================
+    //  MOTHER DASHBOARD
 
     @GET("api/mothers/{id}/dashboard")
     Call<Map<String, Object>> getMotherDashboard(
@@ -229,7 +244,7 @@ public interface ApiService {
     );
 
 
-    // ================== APPOINTMENTS ==================
+    // APPOINTMENTS
 
     @GET("api/mothers/{id}/appointments")
     Call<List<Appointment>> getAppointments(
@@ -264,7 +279,7 @@ public interface ApiService {
     Call<List<Doctor>> getDoctors();
 
 
-    // ================== HEALTH RECORDS ==================
+    //  HEALTH RECORDS
 
     @GET("api/mothers/{pregnancyId}/health-records")
     Call<List<HealthRecord>> getHealthRecords(
@@ -278,7 +293,7 @@ public interface ApiService {
     );
 
 
-    // ================== VACCINATIONS ==================
+    // VACCINATIONS
 
     @GET("api/mothers/{id}/vaccinations")
     Call<List<Vaccination>> getVaccinations(@Path("id") int motherId);
@@ -290,7 +305,7 @@ public interface ApiService {
     );
 
 
-    // ================== BABY GROWTH ==================
+    // BABY GROWTH
 
     @GET("api/mothers/{pregnancyId}/baby-growth")
     Call<List<BabyGrowth>> getBabyGrowth(
@@ -304,7 +319,7 @@ public interface ApiService {
     );
 
 
-    // ================== REMINDERS ==================
+    //  REMINDERS
 
     // Get all reminders for a mother
     @GET("api/reminders/mother/{motherId}")
@@ -340,7 +355,7 @@ public interface ApiService {
 
 
 
-    // ================== MEDICATIONS ==================
+    //  MEDICATIONS
 
     // Get doctor-prescribed medicines and their reminders
     @GET("api/mothers/{motherId}/medications")
@@ -357,12 +372,7 @@ public interface ApiService {
     );
 
 
-    // ================== MEDICAL REPORTS ==================
-
-    // Get medical reports uploaded by the doctor for a specific mother.
-    // IMPORTANT: motherId must be pregnant_mother.mother_id.
-
-    // ================== MEDICAL REPORTS ==================
+    // MEDICAL REPORTS
 
     @GET("api/medical-reports/mother/{motherId}")
     Call<List<MedicalReport>> getMedicalReports(
@@ -391,7 +401,7 @@ public interface ApiService {
     );
 
 
-    // ================== PREGNANCY SYMPTOMS ==================
+    //  PREGNANCY SYMPTOMS
 
     @POST("api/symptoms")
     Call<Map<String, Object>> submitSymptom(
@@ -413,7 +423,7 @@ public interface ApiService {
     );
 
 
-    // ================== ASSIGNED MIDWIFE ==================
+    // ASSIGNED MIDWIFE
 
     @GET("api/mothers/{id}/assigned-midwife")
     Call<AssignedMidwifeResponse> getAssignedMidwife(
@@ -421,7 +431,7 @@ public interface ApiService {
     );
 
 
-    // ================== NOTIFICATIONS ==================
+    //  NOTIFICATIONS
 
     // Get notifications for a mother
     @GET("api/notifications/{motherId}")
@@ -443,6 +453,4 @@ public interface ApiService {
     Call<NotificationItem> markNotificationAsRead(
             @Path("notificationId") int notificationId
     );
-
-
 }

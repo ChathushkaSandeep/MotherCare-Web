@@ -1,5 +1,8 @@
 package com.nibm.mothercare;
 
+import com.nibm.mothercare.midwife.MidwifeDashboardActivity;
+import com.nibm.mothercare.pregnantmother.MotherDashboardActivity;
+
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -144,7 +147,7 @@ public class LoginActivity extends AppCompatActivity {
             loginUser();
         });
 
-        // Sign up is restricted: only a Midwife or Admin can register a mother account
+        // Only a Midwife or Admin can register a mother
         txtSignUp.setOnClickListener(v -> Toast.makeText(
                 LoginActivity.this,
                 "Self-signup is not allowed. A Midwife or Admin must register a mother account.",

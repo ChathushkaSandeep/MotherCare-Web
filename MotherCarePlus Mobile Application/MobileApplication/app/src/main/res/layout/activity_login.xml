@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!--
-    MotherCare+ — Modern Light Login Screen
-    Design: Soft lavender-white background, white card, purple accents
--->
+<!-- MotherCare+ - Modern Light Login Screen
+    Design: Soft lavender-white background, white card, purple accents -->
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -11,7 +9,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/login_gradient_bg">
 
-    <!-- ── Ambient orb blobs ───────────────────────────────────────── -->
+    <!-- Background decorative circles -->
 
     <View
         android:id="@+id/orbTopRight"
@@ -40,7 +38,7 @@
         android:translationY="-80dp"
         android:background="@drawable/login_glow_circle" />
 
-    <!-- ── Scroll container ───────────────────────────────────────── -->
+    <!-- Scroll container -->
 
     <ScrollView
         android:layout_width="match_parent"
@@ -58,7 +56,7 @@
             android:paddingStart="24dp"
             android:paddingEnd="24dp">
 
-            <!-- ── Logo badge ──────────────────────────────────────── -->
+            <!-- App logo -->
 
             <FrameLayout
                 android:id="@+id/logoBadge"
@@ -82,7 +80,7 @@
 
             </FrameLayout>
 
-            <!-- ── Brand name ──────────────────────────────────────── -->
+            <!-- App title -->
 
             <TextView
                 android:id="@+id/txtBrandNew"
@@ -95,7 +93,7 @@
                 android:textStyle="bold"
                 android:letterSpacing="0.08" />
 
-            <!-- ── Welcome headline ────────────────────────────────── -->
+            <!-- Welcome text -->
 
             <TextView
                 android:id="@+id/txtWelcome"
@@ -109,7 +107,7 @@
                 android:letterSpacing="-0.01"
                 android:gravity="center" />
 
-            <!-- ── Subtitle ────────────────────────────────────────── -->
+            <!-- Subtitle -->
 
             <TextView
                 android:id="@+id/txtSubtitleNew"
@@ -122,7 +120,7 @@
                 android:gravity="center"
                 android:lineSpacingExtra="2dp" />
 
-            <!-- ── White card ──────────────────────────────────────── -->
+            <!-- Login form card -->
 
             <LinearLayout
                 android:id="@+id/loginCard"
@@ -134,7 +132,7 @@
                 android:background="@drawable/login_glass_card"
                 android:elevation="10dp">
 
-                <!-- ── Email ───────────────────────────────────────── -->
+                <!-- Email field -->
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -180,7 +178,7 @@
 
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <!-- ── Password ────────────────────────────────────── -->
+                <!-- Password field -->
 
                 <TextView
                     android:layout_width="match_parent"
@@ -229,7 +227,7 @@
 
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <!-- ── Forgot password ─────────────────────────────── -->
+                <!-- Forgot password link -->
 
                 <TextView
                     android:id="@+id/txtForgotPassword"
@@ -242,7 +240,7 @@
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <!-- ── Login button ───────────────────────────────── -->
+                <!-- Login button -->
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnLogin"
@@ -262,7 +260,7 @@
                     app:rippleColor="#33FFFFFF"
                     app:strokeWidth="0dp" />
 
-                <!-- ── Sign Up row ────────────────────────────────── -->
+                <!-- Sign up row -->
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -291,7 +289,7 @@
 
             </LinearLayout>
 
-            <!-- ── Divider ─────────────────────────────────────────── -->
+            <!-- Divider line -->
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -323,7 +321,7 @@
 
             </LinearLayout>
 
-            <!-- ── Footer ─────────────────────────────────────────── -->
+            <!-- Footer text -->
 
             <TextView
                 android:layout_width="wrap_content"

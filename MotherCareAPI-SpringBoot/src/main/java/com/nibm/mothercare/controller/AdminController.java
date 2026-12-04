@@ -28,7 +28,7 @@ public class AdminController {
         return ResponseEntity.ok(adminService.getStats());
     }
 
-    // ─── Doctors ──────────────────────────────────────────────────────────
+    // Doctors
 
     @GetMapping("/doctors")
     public ResponseEntity<List<Doctor>> getDoctors() {
@@ -51,7 +51,7 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("success", true, "message", "Doctor deleted successfully"));
     }
 
-    // ─── Midwives ─────────────────────────────────────────────────────────
+    // Midwives
 
     @GetMapping("/midwives")
     public ResponseEntity<List<Midwife>> getMidwives() {
@@ -74,7 +74,7 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("success", true, "message", "Midwife deleted successfully"));
     }
 
-    // ─── Mothers ──────────────────────────────────────────────────────────
+    // Mothers
 
     @GetMapping("/mothers")
     public ResponseEntity<List<MotherDto>> getMothers() {
@@ -107,7 +107,7 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("success", true, "message", "Midwife assigned successfully"));
     }
 
-    // ─── Appointments ─────────────────────────────────────────────────────
+    // Appointments
 
     @GetMapping("/appointments")
     public ResponseEntity<List<AppointmentDto>> getAppointments() {

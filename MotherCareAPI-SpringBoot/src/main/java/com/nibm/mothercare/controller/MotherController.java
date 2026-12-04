@@ -110,7 +110,7 @@ public class MotherController {
         this.midwifeNotificationService = midwifeNotificationService;
     }
 
-    // Handles JSON payload from Android Retrofit @Body
+    // Register mother with JSON request
     @PostMapping(value = "/register", consumes = "application/json")
     public ResponseEntity<?> registerMotherJson(@Valid @RequestBody MotherRegistrationRequest request) {
         try {
@@ -122,18 +122,20 @@ public class MotherController {
                     request.getAddress(),
                     request.getDateOfBirth()
             );
-            autoAssignIfRegisteredByMidwife(mother);
-            return ResponseEntity.ok(mother);
+            createPregnancyAndAssignMidwife(mother);
+            return ResponseEntity.ok(buildMotherRegistrationResponse(mother));
         } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 
-    private void autoAssignIfRegisteredByMidwife(PregnantMother mother) {
-        if (!accessControlService.hasRole("MIDWIFE")) {
+    private void createPregnancyAndAssignMidwife(PregnantMother mother) {
+        boolean isMidwife = accessControlService.hasRole("MIDWIFE");
+        boolean isAdmin = accessControlService.hasRole("ADMIN");
+        if (!isMidwife && !isAdmin) {
             return;
         }
-        Midwife currentMidwife = accessControlService.resolveCurrentMidwife();
         if (pregnancyRepository.findByMotherId(mother.getMotherId()).isEmpty()) {
             Pregnancy p = new Pregnancy();
             p.setMotherId(mother.getMotherId());
@@ -143,7 +145,8 @@ public class MotherController {
             p.setStatus("Active");
             pregnancyRepository.save(p);
         }
-        if (motherAssignmentRepository.findByMotherId(mother.getMotherId()).isEmpty()) {
+        if (isMidwife && motherAssignmentRepository.findByMotherId(mother.getMotherId()).isEmpty()) {
+            Midwife currentMidwife = accessControlService.resolveCurrentMidwife();
             MotherAssignment ma = new MotherAssignment();
             ma.setMotherId(mother.getMotherId());
             ma.setMidwifeId(currentMidwife.getMidwifeId());
@@ -155,7 +158,7 @@ public class MotherController {
         }
     }
 
-    // Handles URL Query params / Form URL encoded
+    // Register mother with form or query params
     @PostMapping(value = "/register")
     public ResponseEntity<?> registerMother(
             @RequestParam(required = false) String name,
@@ -173,10 +176,27 @@ public class MotherController {
                     address,
                     dateOfBirth
             );
-            return ResponseEntity.ok(mother);
+            createPregnancyAndAssignMidwife(mother);
+            return ResponseEntity.ok(buildMotherRegistrationResponse(mother));
         } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("success", false, "message", e.getMessage()));
         }
+    }
+
+    private Map<String, Object> buildMotherRegistrationResponse(PregnantMother mother) {
+        Map<String, Object> res = new HashMap<>();
+        res.put("success", true);
+        res.put("message", "Mother registered successfully");
+        res.put("motherId", mother.getMotherId());
+        res.put("userId", mother.getUser() != null ? mother.getUser().getUserId() : null);
+        res.put("name", mother.getName());
+        res.put("email", mother.getEmail());
+        res.put("phone", mother.getPhone());
+        res.put("address", mother.getAddress());
+        res.put("dateOfBirth", mother.getDateOfBirth());
+        res.put("registeredAt", mother.getRegisteredAt());
+        return res;
     }
 
     // Mother Dashboard Data for Mobile App
@@ -220,17 +240,75 @@ public class MotherController {
             dashboard.put("latestWeight", latest.getWeight());
             dashboard.put("latestBloodPressure", latest.getBloodPressure());
             dashboard.put("latestBloodSugar", latest.getBloodSugar());
-            dashboard.put("latestWaterIntake", latest.getWaterIntake() != null ? latest.getWaterIntake() : 2.0);
+            dashboard.put("latestWaterIntake", latest.getWaterIntake() != null ? latest.getWaterIntake() : 0.0);
         } else {
-            dashboard.put("latestWeight", 65.0);
-            dashboard.put("latestBloodPressure", "120/80");
-            dashboard.put("latestBloodSugar", 90.0);
-            dashboard.put("latestWaterIntake", 2.0);
+            dashboard.put("latestWaterIntake", 0.0);
         }
+
+        // Latest baby growth milestone & week-based reference matching the web dashboard
+        Optional<BabyGrowth> latestGrowthOpt = babyGrowthRepository
+                .findTopByPregnancyIdOrderByWeekDescGrowthIdDesc(p.getPregnancyId());
+        if (latestGrowthOpt.isPresent()) {
+            BabyGrowth latestGrowth = latestGrowthOpt.get();
+            dashboard.put("hasBabyGrowth", true);
+            dashboard.put("babyGrowthWeek", latestGrowth.getWeek());
+            dashboard.put("babyWeight", latestGrowth.getWeight());
+            dashboard.put("babyLength", latestGrowth.getLength());
+            dashboard.put("babyGrowthNotes", latestGrowth.getNotes());
+        } else {
+            dashboard.put("hasBabyGrowth", false);
+        }
+        populateBabySizeReference(currentWeek, dashboard);
 
         populateNextAppointment(motherId, dashboard);
 
         return ResponseEntity.ok(dashboard);
+    }
+
+    private void populateBabySizeReference(int week, Map<String, Object> dashboard) {
+        String fruit;
+        String expectedWeight;
+        String expectedLength;
+        if (week <= 8) {
+            fruit = "Raspberry";
+            expectedWeight = "1 g";
+            expectedLength = "1.6 cm";
+        } else if (week <= 12) {
+            fruit = "Lime";
+            expectedWeight = "14 g";
+            expectedLength = "5.4 cm";
+        } else if (week <= 16) {
+            fruit = "Avocado";
+            expectedWeight = "100 g";
+            expectedLength = "11.6 cm";
+        } else if (week <= 20) {
+            fruit = "Banana";
+            expectedWeight = "300 g";
+            expectedLength = "25.6 cm";
+        } else if (week <= 24) {
+            fruit = "Cantaloupe";
+            expectedWeight = "600 g";
+            expectedLength = "30.0 cm";
+        } else if (week <= 28) {
+            fruit = "Eggplant";
+            expectedWeight = "1,000 g";
+            expectedLength = "37.6 cm";
+        } else if (week <= 32) {
+            fruit = "Squash";
+            expectedWeight = "1,700 g";
+            expectedLength = "42.4 cm";
+        } else if (week <= 36) {
+            fruit = "Honeydew Melon";
+            expectedWeight = "2,600 g";
+            expectedLength = "47.4 cm";
+        } else {
+            fruit = "Watermelon";
+            expectedWeight = "3,400 g";
+            expectedLength = "51.2 cm";
+        }
+        dashboard.put("babySizeFruit", fruit);
+        dashboard.put("babyExpectedWeight", expectedWeight);
+        dashboard.put("babyExpectedLength", expectedLength);
     }
 
     private void populateNextAppointment(int motherId, Map<String, Object> dashboard) {

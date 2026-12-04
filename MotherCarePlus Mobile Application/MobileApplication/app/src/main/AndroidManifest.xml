@@ -29,81 +29,81 @@
         android:theme="@style/Theme.MotherCare"
         android:usesCleartextTraffic="true">
         <activity
-            android:name=".ReminderActivity"
+            android:name=".pregnantmother.ReminderActivity"
             android:exported="false" />
 
         <receiver
-            android:name=".MedicineReminderReceiver"
+            android:name=".pregnantmother.MedicineReminderReceiver"
             android:enabled="true"
             android:exported="false" />
 
         <receiver
-            android:name=".CareNotificationReceiver"
+            android:name=".pregnantmother.CareNotificationReceiver"
             android:enabled="true"
             android:exported="false" />
 
         <activity
-            android:name=".HospitalListActivity"
+            android:name=".pregnantmother.HospitalListActivity"
             android:exported="false" />
         <activity
-            android:name=".EditMotherProfileActivity"
+            android:name=".pregnantmother.EditMotherProfileActivity"
             android:exported="false" />
         <activity
-            android:name=".EditMidwifeContactActivity"
+            android:name=".midwife.EditMidwifeContactActivity"
             android:exported="false" />
         <activity
-            android:name=".DueDateCalculatorActivity"
+            android:name=".pregnantmother.DueDateCalculatorActivity"
             android:exported="false" />
         <activity
-            android:name=".PregnancyTrackerActivity"
+            android:name=".pregnantmother.PregnancyTrackerActivity"
             android:exported="false" />
         <activity
-            android:name=".KickCounterActivity"
+            android:name=".pregnantmother.KickCounterActivity"
             android:exported="false" />
         <activity
-            android:name=".MotherProfileActivity"
+            android:name=".pregnantmother.MotherProfileActivity"
             android:exported="false" />
         <activity
-            android:name=".PregnancyGuideActivity"
+            android:name=".pregnantmother.PregnancyGuideActivity"
             android:exported="false" />
         <activity
-            android:name=".AppointmentsActivity"
+            android:name=".pregnantmother.AppointmentsActivity"
             android:exported="false" />
         <activity
-            android:name=".VaccinationsActivity"
+            android:name=".pregnantmother.VaccinationsActivity"
             android:exported="false" />
         <activity
-            android:name=".MedicationActivity"
+            android:name=".pregnantmother.MedicationActivity"
             android:exported="false" />
         <activity
-            android:name=".MedicalReportsActivity"
+            android:name=".pregnantmother.MedicalReportsActivity"
             android:exported="false" />
         <activity
-            android:name=".UploadMedicalReportActivity"
+            android:name=".pregnantmother.UploadMedicalReportActivity"
             android:exported="false" />
         <activity
-            android:name=".ReportSymptomsActivity"
+            android:name=".pregnantmother.ReportSymptomsActivity"
             android:exported="false" />
         <activity
-            android:name=".AssignedMidwifeActivity"
+            android:name=".pregnantmother.AssignedMidwifeActivity"
             android:exported="false" />
         <activity
-            android:name=".MidwifeSymptomsActivity"
+            android:name=".midwife.MidwifeSymptomsActivity"
             android:exported="false" />
         <activity
-            android:name=".MotherDetailActivity"
+            android:name=".midwife.MotherDetailActivity"
             android:exported="false" />
         <activity
-            android:name=".PregnancyProgressActivity"
+            android:name=".midwife.PregnancyProgressActivity"
             android:exported="false" />
         <activity
-            android:name=".MidwifeHealthRecordsActivity"
+            android:name=".midwife.MidwifeHealthRecordsActivity"
             android:exported="false" />
         <activity
-            android:name=".MidwifeDeliveriesActivity"
+            android:name=".midwife.MidwifeDeliveriesActivity"
             android:exported="false" />
         <activity
-            android:name=".MidwifeNotificationsActivity"
+            android:name=".midwife.MidwifeNotificationsActivity"
             android:exported="false" />
 
         <provider
@@ -116,31 +116,31 @@
                 android:resource="@xml/file_paths" />
         </provider>
         <activity
-            android:name=".BabyGrowthActivity"
+            android:name=".pregnantmother.BabyGrowthActivity"
             android:exported="false" />
         <activity
-            android:name=".NotificationsActivity"
+            android:name=".pregnantmother.NotificationsActivity"
             android:exported="false" />
         <activity
-            android:name=".PatientsListActivity"
+            android:name=".midwife.PatientsListActivity"
             android:exported="false" />
         <activity
-            android:name=".ScheduleVisitActivity"
+            android:name=".midwife.ScheduleVisitActivity"
             android:exported="false" />
         <activity
-            android:name=".HealthRecordsActivity"
+            android:name=".pregnantmother.HealthRecordsActivity"
             android:exported="false" />
         <activity
-            android:name=".MidwifeProfileActivity"
+            android:name=".midwife.MidwifeProfileActivity"
             android:exported="false" />
         <activity
-            android:name=".MotherRegistrationActivity"
+            android:name=".midwife.MotherRegistrationActivity"
             android:exported="false" />
         <activity
-            android:name=".MotherDashboardActivity"
+            android:name=".pregnantmother.MotherDashboardActivity"
             android:exported="false" />
         <activity
-            android:name=".MidwifeDashboardActivity"
+            android:name=".midwife.MidwifeDashboardActivity"
             android:exported="false" />
         <activity
             android:name=".SignupActivity"
@@ -156,13 +156,13 @@
             android:theme="@style/Theme.MotherCare.Login"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".FeedbackActivity"
+            android:name=".pregnantmother.FeedbackActivity"
             android:exported="false" />
         <activity
             android:name=".HealthAdviceActivity"
             android:exported="false" />
         <activity
-            android:name=".DeliveryInfoActivity"
+            android:name=".pregnantmother.DeliveryInfoActivity"
             android:exported="false" />
         <activity
             android:name=".GetStartedActivity"

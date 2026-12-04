@@ -16,10 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 
-/**
- * Service for user authentication.
- * Supports Admin, Doctor, Midwife, and Mother logins using BCrypt-only password verification and JWT tokens.
- */
+// Login service for all user roles
 @Service
 public class AuthService {
 
@@ -139,9 +136,7 @@ public class AuthService {
         return loginResponse;
     }
 
-    /**
-     * BCrypt-only password verification. Plain-text passwords are never accepted.
-     */
+    // Verify BCrypt password
     private boolean verifyPassword(String rawPassword, String storedPassword) {
         if (storedPassword == null || rawPassword == null) return false;
         if (!storedPassword.startsWith("$2")) return false;

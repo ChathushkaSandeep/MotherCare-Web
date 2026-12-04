@@ -2,9 +2,7 @@ package com.nibm.mothercare.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/**
- * Represents a visit item in recent_visits list for midwife dashboard.
- */
+// Visit summary for dashboard
 public class VisitDto {
 
     @JsonProperty("patient_name")

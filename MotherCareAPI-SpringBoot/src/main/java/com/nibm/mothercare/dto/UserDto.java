@@ -1,12 +1,6 @@
 package com.nibm.mothercare.dto;
 
-/**
- * DTO representing user data returned in the login response.
- *
- * Matches what the mobile app and React web application expect:
- *   user_id, name, email, phone, address, date_of_birth, role, created_at,
- *   doctor_id, admin_id, specialization
- */
+// User details returned in login response
 public class UserDto {
 
     private Integer user_id;

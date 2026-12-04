@@ -7,6 +7,7 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
+    <!-- Header -->
     <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -56,6 +57,7 @@
         </LinearLayout>
     </RelativeLayout>
 
+    <!-- Filter buttons -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -111,6 +113,7 @@
         </LinearLayout>
     </HorizontalScrollView>
 
+    <!-- Delivery list -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"

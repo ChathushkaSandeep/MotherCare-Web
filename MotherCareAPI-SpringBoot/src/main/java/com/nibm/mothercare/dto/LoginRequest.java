@@ -3,14 +3,7 @@ package com.nibm.mothercare.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
-/**
- * Request body for POST /api/auth/login.
- *
- * Equivalent to PHP:
- *   $input = json_decode(file_get_contents("php://input"), true);
- *   $email    = $input["email"];
- *   $password = $input["password"];
- */
+// Login request body
 public class LoginRequest {
 
     @NotBlank(message = "Email is required")
@@ -20,7 +13,7 @@ public class LoginRequest {
     @NotBlank(message = "Password is required")
     private String password;
 
-    // ─── Getters & Setters ──────────────────────────────────────────────────────
+    // Getters and Setters
 
     public String getEmail()    { return email; }
     public String getPassword() { return password; }

@@ -8,6 +8,7 @@ import com.nibm.mothercare.entity.MotherAssignment;
 import com.nibm.mothercare.entity.PregnantMother;
 import com.nibm.mothercare.entity.User;
 import com.nibm.mothercare.repository.AppointmentRepository;
+import com.nibm.mothercare.repository.BabyGrowthRepository;
 import com.nibm.mothercare.repository.DoctorRepository;
 import com.nibm.mothercare.repository.MedicalReportRepository;
 import com.nibm.mothercare.repository.MidwifeRepository;
@@ -57,6 +58,7 @@ class MotherFeaturesIntegrationTest {
     @Autowired private SymptomReportRepository symptomReportRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private AppointmentRepository appointmentRepository;
+    @Autowired private BabyGrowthRepository babyGrowthRepository;
     @Autowired private PregnancyRepository pregnancyRepository;
     @Autowired private PasswordEncoder passwordEncoder;
 
@@ -69,6 +71,7 @@ class MotherFeaturesIntegrationTest {
     @BeforeEach
     void setup() {
         appointmentRepository.deleteAll();
+        babyGrowthRepository.deleteAll();
         pregnancyRepository.deleteAll();
         symptomReportRepository.deleteAll();
         medicalReportRepository.deleteAll();
@@ -101,6 +104,7 @@ class MotherFeaturesIntegrationTest {
     @AfterEach
     void cleanup() {
         appointmentRepository.deleteAll();
+        babyGrowthRepository.deleteAll();
         pregnancyRepository.deleteAll();
         symptomReportRepository.deleteAll();
         medicalReportRepository.deleteAll();
@@ -407,5 +411,77 @@ class MotherFeaturesIntegrationTest {
                 .andExpect(jsonPath("$.nextAppointmentDoctor").value("Dr. Tester (Obstetrics)"))
                 .andExpect(jsonPath("$.nextAppointmentDate").value(soonerDate))
                 .andExpect(jsonPath("$.nextAppointmentTime").value("09:30"));
+    }
+
+    @Test
+    void motherDashboardUpdatesBabyGrowthFromDoctorWebEntry() throws Exception {
+        String mother1Token = loginAndGetToken("mother1@test.lk");
+        String doctorToken = loginAndGetToken("doctor@test.lk");
+
+        // Initial dashboard call auto-creates default pregnancy at week 12 with no baby growth yet
+        MvcResult initialRes = mockMvc.perform(get("/api/mothers/" + mother1.getMotherId() + "/dashboard")
+                        .header("Authorization", "Bearer " + mother1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasBabyGrowth").value(false))
+                .andExpect(jsonPath("$.currentWeek").value(12))
+                .andExpect(jsonPath("$.babySizeFruit").value("Lime"))
+                .andReturn();
+
+        int pregnancyId = objectMapper.readTree(initialRes.getResponse().getContentAsString())
+                .get("pregnancyId").asInt();
+
+        // Doctor records baby growth from Web (/api/doctor/baby-growth)
+        String firstGrowthPayload = """
+                {
+                  "pregnancyId": %d,
+                  "week": 26,
+                  "weight": 900.0,
+                  "length": 35.6,
+                  "notes": "Ultrasound scan normal"
+                }
+                """.formatted(pregnancyId);
+
+        mockMvc.perform(post("/api/doctor/baby-growth")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(firstGrowthPayload)
+                        .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.week").value(26));
+
+        // Mother dashboard immediately reflects the doctor's baby growth and updated week
+        mockMvc.perform(get("/api/mothers/" + mother1.getMotherId() + "/dashboard")
+                        .header("Authorization", "Bearer " + mother1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasBabyGrowth").value(true))
+                .andExpect(jsonPath("$.currentWeek").value(26))
+                .andExpect(jsonPath("$.babyGrowthWeek").value(26))
+                .andExpect(jsonPath("$.babyWeight").value(900.0))
+                .andExpect(jsonPath("$.babyLength").value(35.6))
+                .andExpect(jsonPath("$.babyGrowthNotes").value("Ultrasound scan normal"))
+                .andExpect(jsonPath("$.babySizeFruit").value("Eggplant"));
+
+        // Doctor logs an updated measurement for the same week -> latest entry is returned
+        String updatedGrowthPayload = """
+                {
+                  "pregnancyId": %d,
+                  "week": 26,
+                  "weight": 950.0,
+                  "length": 36.2,
+                  "notes": "Updated ultrasound measurement"
+                }
+                """.formatted(pregnancyId);
+
+        mockMvc.perform(post("/api/doctor/baby-growth")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatedGrowthPayload)
+                        .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/mothers/" + mother1.getMotherId() + "/dashboard")
+                        .header("Authorization", "Bearer " + mother1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.babyWeight").value(950.0))
+                .andExpect(jsonPath("$.babyLength").value(36.2))
+                .andExpect(jsonPath("$.babyGrowthNotes").value("Updated ultrasound measurement"));
     }
 }

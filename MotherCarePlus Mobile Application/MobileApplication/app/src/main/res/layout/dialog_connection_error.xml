@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    dialog_connection_error.xml
-    ───────────────────────────
-    Beautiful "Connection Failed" dialog layout for MotherCare+.
+<!-- dialog_connection_error.xml Beautiful "Connection Failed" dialog layout for MotherCare+.
     Uses the app's pink/purple colour palette with a card-based design,
-    animated icon, descriptive text, and Retry / Cancel actions.
--->
+    animated icon, descriptive text, and Retry / Cancel actions. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="320dp"
@@ -15,7 +11,7 @@
     android:padding="0dp"
     android:clipToPadding="false">
 
-    <!-- ── Coloured top banner with wifi-off icon ── -->
+    <!-- Top banner with icon -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -63,7 +59,7 @@
 
     </LinearLayout>
 
-    <!-- ── Body section ── -->
+    <!-- Body section -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -107,7 +103,7 @@
             android:paddingBottom="8dp"
             android:visibility="gone"/>
 
-        <!-- ── Action buttons ── -->
+        <!-- Action buttons -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
